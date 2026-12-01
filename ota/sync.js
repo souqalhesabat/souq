@@ -741,18 +741,29 @@ const SYNC = (function () {
   }
   /* ترميم الهايلايتس القديمة اللي اتحفظت من غير ميديا */
   async function repairHighlightMedia() {
-    const me = SB.uid(); if (!me) return { ok: false, fixed: 0, lost: 0 };
-    let fixed = 0, lost = 0;
+    const me = SB.uid(); if (!me) return { ok: false, fixed: 0, lost: 0, removed: 0 };
+    let fixed = 0, lost = 0, removed = 0;
     try {
       const r = await SB.select('highlight_items', 'select=id,story_id,media_url,highlight_id&user_id=eq.' + me + '&limit=500');
       if (!r.ok) return { ok: false, fixed: 0, lost: 0 };
       const bad = (r.rows || []).filter(x => !isHttp(x.media_url));
-      if (!bad.length) return { ok: true, fixed: 0, lost: 0 };
+      if (!bad.length) return { ok: true, fixed: 0, lost: 0, removed: 0 };
       const map = await storyMediaMap(bad.map(x => x.story_id));
       for (const b of bad) {
         const m = b.story_id && map[b.story_id] ? map[b.story_id].media : '';
-        if (isHttp(m) && await fixHlRow(b.id, m, '', b.highlight_id)) fixed++; else lost++;
+        if (isHttp(m) && await fixHlRow(b.id, m, '', b.highlight_id)) { fixed++; continue; }
+        /* مفيش ميديا ومفيش قصة نرجّعها: نشيل الصف الميت عشان الهايلايت يفضل نضيف */
+        lost++;
+        try { const d = await SB.del('highlight_items', 'id=eq.' + b.id); if (d.ok) removed++; } catch (e) { }
       }
+      /* هايلايت فضل فاضي بعد التنضيف */
+      try {
+        const hl2 = await SB.select('profile_highlights', 'select=id&user_id=eq.' + me + '&limit=50');
+        for (const h of (hl2.ok ? hl2.rows || [] : [])) {
+          const it = await SB.select('highlight_items', 'select=id&highlight_id=eq.' + h.id + '&limit=1');
+          if (it.ok && !(it.rows || []).length) { const d2 = await SB.del('profile_highlights', 'id=eq.' + h.id); if (d2.ok) removed++; }
+        }
+      } catch (e) { }
       /* غلاف ناقص لبقية الهايلايتس */
       try {
         const hl = await SB.select('profile_highlights', 'select=id,cover_url&user_id=eq.' + me + '&limit=50');
@@ -766,9 +777,9 @@ const SYNC = (function () {
           }
         }
       } catch (e) { }
-      if (fixed) { try { await pull(true); } catch (e) { } }
+      if (fixed || removed) { try { await pull(true); } catch (e) { } }
     } catch (e) { }
-    return { ok: true, fixed: fixed, lost: lost };
+    return { ok: true, fixed: fixed, lost: lost, removed: removed };
   }
   async function addStoryToHighlight(hid, sid, mediaUrl, caption) {
     const me = SB.uid() || (typeof DB !== 'undefined' ? DB.session : null);

@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.66'
+  version: '5.99.67'
 };
 
 const TYPES = {
@@ -2171,6 +2171,23 @@ function stopStoryMedia() {
   try { const v = document.getElementById('sv-video'); if (v) { v.pause(); v.removeAttribute('src'); try { v.load(); } catch (e) { } } } catch (e) { }
 }
 document.addEventListener('visibilitychange', function () { if (document.hidden) { stopStoryMedia(); try { hlStopMedia(); } catch (e) { } } });
+/* ميديا على السيرفر مش بتفتح؟ بنجيب لينك موقّع ونحطه مكانها (بدل أيقونة مكسورة) */
+document.addEventListener('error', function (e) {
+  var t = e.target;
+  if (!t || (t.tagName !== 'IMG' && t.tagName !== 'VIDEO')) return;
+  var src = String(t.getAttribute('src') || '');
+  var m = src.match(/\/storage\/v1\/object\/(?:public|sign)\/([a-z-]+)\/([^?#]+)/);
+  if (!m || t.dataset.sgn) return;
+  t.dataset.sgn = '1';
+  try {
+    if (typeof SB === 'undefined' || !SB.sign) return;
+    var path = decodeURIComponent(m[2]);
+    SB.sign(m[1], [path]).then(function (sg) {
+      var u = sg && (sg[path] || sg[m[2]]);
+      if (u) { t.src = u; }
+    }).catch(function () { });
+  } catch (er) { }
+}, true);
 window.addEventListener('pagehide', function () { stopStoryMedia(); });
 function storyViewer() {
   if (!UI.storyUser) return '';
@@ -2196,8 +2213,9 @@ function storyViewer() {
     (s.music ? '<div class="sv-music">' + ICO.music + ' ' + esc(s.music.title) + ' — ' + esc(s.music.artist) + '</div>' : '') +
     '<div class="sv-foot">' +
       (own ? '<button class="sv-views" data-act="sv-views" data-id="' + s.id + '">' + ICO.eye + ((s.views || []).length) + ' مشاهدة</button><span class="grow"></span>' : (s.reply === 'followers' && m && !(followersOf(s.userId) || []).some(x => x.id === m.id) ? '<span class="sv-noreply">الردود على القصة دي مقفولة</span>' : '<form class="sv-reply" data-form="story-reply" data-sid="' + s.id + '"><input name="body" placeholder="ابعت رد…" maxlength="200" autocomplete="off"></form>')) +
-      '<button class="sv-ic" data-act="story-like" data-id="' + s.id + '" aria-label="أعجبني"><span class="' + (liked ? 'sv-heart on' : 'sv-heart') + '">' + (liked ? ICO.heartOn : ICO.heart) + '</span></button>' +
-      '<button class="sv-ic" data-act="story-send" aria-label="إرسال">' + ICO.send + '</button>' +
+      (own ? '<button class="sv-ic" data-act="story-del" data-id="' + s.id + '" aria-label="مسح القصة">' + ICO.trash + '</button>'
+        : '<button class="sv-ic" data-act="story-like" data-id="' + s.id + '" aria-label="أعجبني"><span class="' + (liked ? 'sv-heart on' : 'sv-heart') + '">' + (liked ? ICO.heartOn : ICO.heart) + '</span></button>' +
+          '<button class="sv-ic" data-act="story-send" aria-label="إرسال">' + ICO.send + '</button>') +
     '</div>' +
     '<div class="sv-zone zr" data-act="story-next"></div><div class="sv-zone zl" data-act="story-prev"></div>' +
     svSheet(s) +
@@ -2250,7 +2268,7 @@ function svMenuSheet(s) {
   }
   return '<div class="sv-sheet"><div class="se-bd" data-act="sv-sheet-x"></div><div class="se-pn sv-menu">' +
     '<div class="sv-mh">' + esc(u.name) + '</div>' +
-    row('report-open', ICO.flag, 'إبلاغ عن القصة', '', ' data-kind="story"') +
+    (s.userId === m.id ? '' : row('report-open', ICO.flag, 'إبلاغ عن القصة', '', ' data-kind="story"')) +
     row('sv-mute', ICO.volOff, 'كتم قصص ' + esc(u.name.split(' ')[0])) +
     row('sv-copy', ICO.share, 'نسخ لينك القصة') +
     (isAdmin() ? row('story-del', ICO.trash, 'مسح القصة', 'dng') : '') +
@@ -2325,11 +2343,11 @@ function viewPost(id) {
     actionBar(p) + mmNote(p) +
     '</article>' +
     '<div class="cta-row">' +
-      '<button class="btn btn-primary btn-block pd-main" data-act="dm" data-id="' + p.id + '">' + ICO.send + ' كلّم صاحب البوست</button>' +
+      (p.authorId === (m && m.id) ? '' : '<button class="btn btn-primary btn-block pd-main" data-act="dm" data-id="' + p.id + '">' + ICO.send + ' كلّم صاحب البوست</button>') +
       '<div class="pd-grid">' +
       (p.fb ? '<a class="pd-b" target="_blank" rel="noopener" href="' + esc(p.fb) + '"><span>فيسبوك</span></a>' : '') +
-      '<button class="pd-b" data-act="middleman" data-id="' + p.id + '">' + ICO.shield + '<span>وسيط</span></button>' +
-      '<button class="pd-b dim" data-act="report" data-id="' + p.id + '"><span>إبلاغ</span></button>' +
+      (p.authorId === (m && m.id) ? '' : '<button class="pd-b" data-act="middleman" data-id="' + p.id + '">' + ICO.shield + '<span>وسيط</span></button>' +
+        '<button class="pd-b dim" data-act="report" data-id="' + p.id + '"><span>إبلاغ</span></button>') +
       '</div>' +
     '</div>' +
     '<div class="section">' + (cs.length ? '<div class="section-head"><h3>الكومنتات (' + cs.length + ')</h3></div>' : '') +
@@ -4498,7 +4516,7 @@ document.addEventListener('click', async (e) => {
     try {
       if (!hlMediaOf(hlItemsOf(id)[0]) && typeof SYNC !== 'undefined' && SYNC.active() && SYNC.repairHighlightMedia) {
         SYNC.repairHighlightMedia().then(function (r) {
-          if (r && r.fixed && UI.hlView && UI.hlView.hid === id) { try { render(); } catch (e) { } }
+          if (r && (r.fixed || r.removed)) { try { render(); } catch (e) { } }
         });
       }
     } catch (e) { }
@@ -6923,7 +6941,7 @@ document.addEventListener('touchcancel', function () {
 setTimeout(function () {
   try {
     if (typeof SYNC !== 'undefined' && SYNC.active && SYNC.active() && SYNC.repairHighlightMedia) {
-      SYNC.repairHighlightMedia().then(function (r) { if (r && r.fixed) { render._keepScroll = true; try { render(); } catch (e) { } } });
+      SYNC.repairHighlightMedia().then(function (r) { if (r && (r.fixed || r.removed)) { render._keepScroll = true; try { render(); } catch (e) { } } });
     }
   } catch (e) { }
 }, 4000);
