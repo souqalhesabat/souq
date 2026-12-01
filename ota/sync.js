@@ -572,13 +572,17 @@ const SYNC = (function () {
         if (vup) { media = vup.url; metaVid = { path: vup.path, frames: vup.frames }; }
         else media = await ensureUrl(s.media, 'stories');
       } else media = await ensureUrl(s.media, 'stories');
-      if (s.media && !media) { if (lastReject) { DB.stories = DB.stories.filter(z => z !== s); ch = true; toast('القصة اترفضت: صورة مخالفة لمعايير المجتمع'); } continue; }
+      if (s.media && !media) {
+        if (lastReject) { DB.stories = DB.stories.filter(z => z !== s); ch = true; toast('القصة اترفضت: صورة مخالفة لمعايير المجتمع'); }
+        else if (s.pending) { s.pending = 0; s.failed = 1; ch = true; }
+        continue;
+      }
       const draw = await ensureUrl(s.draw, 'stories');
       const x = {}; Object.keys(s).forEach(k => { if (!SKIP_ST[k]) x[k] = s[k]; }); if (draw) x.draw = draw; x.text = s.text || '';
       const row = { author_id: me, media_url: media || null, text_content: s.text || null, music_title: s.music && s.music.title || null, meta_audio: s.music && s.music.path ? { path: s.music.path, title: s.music.title || '', duration_s: s.music.duration || 0 } : null, meta: { x: x, video: metaVid || undefined, audio: s.music && s.music.path ? { path: s.music.path, title: s.music.title || '', duration_s: s.music.duration || 0 } : undefined, audience: s.aud === 'cf' ? 'close' : (s.audience === 'public' ? 'public' : 'followers') } };
       let r = await SB.insert('stories', row);
       if (!r.ok && r.status === 400) { delete row.meta; r = await SB.insert('stories', row); }
-      if (r.ok) { s.id = r.row.id; s.media = media || ''; s.remote = true; if (st.myStories) st.myStories.add(s.id); ch = true; }
+      if (r.ok) { s.id = r.row.id; s.media = media || ''; s.remote = true; s.pending = 0; s.failed = 0; if (st.myStories) st.myStories.add(s.id); ch = true; }
     }
     if (st.myStories) for (const id of Array.from(st.myStories)) { if (!(DB.stories || []).some(x => x.id === id)) { const r = await SB.del('stories', 'id=eq.' + id); if (r.ok) st.myStories.delete(id); } }
     st.sviewed = st.sviewed || new Set();
@@ -595,6 +599,7 @@ const SYNC = (function () {
       rtTimer = setTimeout(async () => {
         if (!active() || busy) return;
         try { await pullChats(); try { const hm = /^#\/chat\/(.+)$/.exec(location.hash || ''); if (hm && !document.hidden && typeof markChatRead === 'function') markChatRead(hm[1]); } catch (e) { } const nf = await SB.select('notifications', 'select=*&order=created_at.desc&limit=100'); if (nf.ok) { const me = SB.uid(); DB.notifs = (DB.notifs || []).filter(n => !isU(n.id)); nf.rows.forEach(n => { const pl = n.payload || {}; DB.notifs.push({ id: n.id, to: me, from: pl.actor_id || '', kind: n.kind, postId: pl.post_id || '', at: jt(n.created_at), read: !!n.read_at, title: n.title || '', body: n.body || '' }); }); } localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { }
+        if (typeof UI !== 'undefined' && (UI.storyUser || UI.hlView)) return;
         if (!document.activeElement || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { try { render._keepScroll = true; render(); } catch (e) { } }
       }, 350);
     });
@@ -1010,7 +1015,7 @@ const SYNC = (function () {
   async function logout() { rtStop(); try { await SB.signOut(); } catch (e) { } st = { prof: '', myLikes: null, myPosts: null, myComments: null, sync: 0 }; }
   function start() {
     if (poll) return; if (typeof SB === 'undefined') return;
-    const tick = () => { if (document.hidden || !active()) return; pull().then(ch => { if (ch && !busy) { try { render._keepScroll = true; if (!document.activeElement || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) render(); } catch (e) { } } }); };
+    const tick = () => { if (document.hidden || !active()) return; if (typeof UI !== 'undefined' && (UI.storyUser || UI.hlView)) return; pull().then(ch => { if (ch && !busy) { try { if (typeof UI !== 'undefined' && (UI.storyUser || UI.hlView)) return; render._keepScroll = true; if (!document.activeElement || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) render(); } catch (e) { } } }); };
     poll = setInterval(tick, 45000); chatPoll = setInterval(chatTick, 6000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
     window.addEventListener('online', () => { tick(); sched(); });

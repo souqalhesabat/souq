@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.65'
+  version: '5.99.66'
 };
 
 const TYPES = {
@@ -244,14 +244,39 @@ function storyPic(s) {
   if (!s) return '';
   if (s.kind === 'video') {
     const t = _vtCache[s.media] || s.thumb || frameOfVideo(s.media);
-    return t ? '<img src="' + esc(t) + '" alt="" loading="lazy" data-fbvid="' + esc(s.media) + '">' : '<video muted playsinline preload="metadata" data-mid="' + esc(s.media) + '"></video>';
+    if (t) return '<img src="' + esc(t) + '" alt="" loading="lazy" data-fbvid="' + esc(s.media) + '">';
+    thumbQueue(s.media);
+    return '<span class="st-ph"></span>';
   }
   return s.media ? '<img src="' + esc(s.media) + '" alt="" loading="lazy">' : '';
 }
 function vidThumbHTML(ref) {
   const t = _vtCache[ref] || frameOfVideo(ref);
   if (t) return '<img class="st-img" src="' + esc(t) + '" alt="" loading="lazy" data-fbvid="' + esc(ref) + '"><span class="st-play">' + ICO.play + '</span>';
-  return '<video class="st-img" muted playsinline preload="metadata" data-mid="' + esc(ref) + '"></video>';
+  /* مفيش فريم لسه: بلاش عنصر فيديو (بيظهر أسود ويقفز) — بلاص محايد ثابت + نجهّز الفريم في الخلفية */
+  thumbQueue(ref);
+  return '<span class="st-ph"></span><span class="st-play">' + ICO.play + '</span>';
+}
+var _tq = {}, _tqBusy = false;
+function thumbQueue(ref) {
+  if (!ref || _tq[ref] || _vtTried[ref]) return;
+  _tq[ref] = 1;
+  if (_tqBusy) return;
+  _tqBusy = true;
+  setTimeout(function () {
+    _tqBusy = false;
+    const k = Object.keys(_tq)[0]; if (!k) return;
+    delete _tq[k];
+    _vtTried[k] = 1;
+    makeThumb(k).then(function (t) {
+      if (!t) return;
+      _vtCache[k] = t;
+      (DB.stories || []).forEach(function (x) { if (x.media === k) x.thumb = t; });
+      (DB.myStoriesAll || []).forEach(function (x) { if (x.media === k) x.thumb = t; });
+      try { save(); } catch (e) { }
+      try { render._keepScroll = true; render(); } catch (e) { }
+    });
+  }, 60);
 }
 var _tbBusy = false;
 var _vtTried = {};
@@ -264,7 +289,8 @@ function thumbBackfill() {
     pr = pr.then(function () {
       return makeThumb(s.media).then(function (t) {
         if (t) {
-          _vtCache[s.media] = t;
+          _vtCache[s.media] = t; s.thumb = t;
+          try { save(); } catch (e) { }
           try { render._keepScroll = true; render(); } catch (e) { }
         }
       });
@@ -449,7 +475,8 @@ function hlViewer() {
   const body = med
     ? (vid ? '<video id="hlv-video" muted playsinline autoplay preload="auto" data-mid="' + esc(med) + '" style="width:100%;height:100%;object-fit:contain;background:#000"></video>'
       : '<img src="' + esc(med) + '" alt="" style="width:100%;height:100%;object-fit:contain;background:#000">')
-    : '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#cfd6e2;padding:24px;text-align:center">' + esc(it.text || 'القصة دي مش متاحة') + '</div>';
+    : '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;color:#cfd6e2;padding:24px;text-align:center">' + esc(it.text || 'القصة دي مش متاحة') +
+      (it && it.id ? '<button class="btn btn-line" data-act="hl-del" data-id="' + esc(it.id) + '">' + ICO.trash + ' احذف العنصر</button>' : '') + '</div>';
   return '<div class="sview">' +
     '<div class="sv-media">' + body + '</div>' +
     '<div class="sv-top"><div class="sv-bars">' + its.map(function (x, k) {
@@ -807,6 +834,31 @@ function actionBar(p) {
 function offbarSync() { const ob = document.getElementById('offbar'); if (ob) ob.hidden = navigator.onLine !== false; }
 window.addEventListener('offline', function () { offbarSync(); });
 window.addEventListener('online', function () { offbarSync(); });
+var _lastRender = '';
+function svSnap() {
+  var o = null;
+  try {
+    var v = document.getElementById('sv-video');
+    if (v) { o = o || {}; o.v = { t: v.currentTime || 0, p: !v.paused }; }
+    var a = document.getElementById('sv-audio');
+    if (a) { o = o || {}; o.a = { t: a.currentTime || 0, p: !a.paused }; }
+  } catch (e) { }
+  return o;
+}
+function svRestore(o) {
+  if (!o) return;
+  var v = document.getElementById('sv-video');
+  if (v && o.v) {
+    var ap = function () { try { if (o.v.t > 0.2 && Math.abs((v.currentTime || 0) - o.v.t) > 0.35) v.currentTime = o.v.t; } catch (e) { } if (o.v.p) v.play().catch(function () { }); };
+    if (v.readyState >= 1) ap(); else v.addEventListener('loadedmetadata', ap, { once: true });
+    setTimeout(ap, 200); setTimeout(ap, 700);
+  }
+  var a = document.getElementById('sv-audio');
+  if (a && o.a) {
+    var ap2 = function () { try { if (o.a.t > 0.2) a.currentTime = o.a.t; } catch (e) { } if (o.a.p) a.play().catch(function () { }); };
+    ap2(); setTimeout(ap2, 300);
+  }
+}
 function render() {
   const _yBefore = (typeof window !== 'undefined' ? window.scrollY : 0);
   const _hashBefore = location.hash;
@@ -859,7 +911,16 @@ function render() {
       }
     });
   } catch (e) { }
-  document.getElementById('app').innerHTML = '<div id="offbar" class="offbar" hidden>مفيش اتصال بالإنترنت</div>' + topbar() + body + (footerOk() ? footer() : '') + commentsSheet() + shareSheet() + contactSheet() + storySheet() + storyViewer() + lightbox() + tourSheet() + permsAskSheet() + reportSheet() + rateSheet() + callOverlay() + grpSheets() + '<div id="stkSheet">' + stickerSheet() + '</div>' + msgMenuSheet() + mediaEditor() + updSheet() + hlMenuSheet() + stMenuSheet() + hlViewer(); refreshPerms(); try { injectListSearch(); } catch (e) { } try { syncOv(); } catch (e) { } try { syncTabBadge(); } catch (e) { } if (UI.editPost) { try { paintPreviews(); } catch (e) { } }
+  var _full = '<div id="offbar" class="offbar" hidden>مفيش اتصال بالإنترنت</div>' + topbar() + body + (footerOk() ? footer() : '') + commentsSheet() + shareSheet() + contactSheet() + storySheet() + storyViewer() + lightbox() + tourSheet() + permsAskSheet() + reportSheet() + rateSheet() + callOverlay() + grpSheets() + '<div id="stkSheet">' + stickerSheet() + '</div>' + msgMenuSheet() + mediaEditor() + updSheet() + hlMenuSheet() + stMenuSheet() + hlViewer();
+  var _appEl = document.getElementById('app');
+  /* نفس المحتوى؟ منلمسش الـDOM — مفيش إعادة تحميل صور ولا قطع صوت */
+  if (_full !== _lastRender || !_appEl.firstElementChild) {
+    var _sn = svSnap();
+    _appEl.innerHTML = _full;
+    _lastRender = _full;
+    svRestore(_sn);
+  }
+  refreshPerms(); try { injectListSearch(); } catch (e) { } try { syncOv(); } catch (e) { } try { syncTabBadge(); } catch (e) { } if (UI.editPost) { try { paintPreviews(); } catch (e) { } }
   document.getElementById('tabbar').hidden = ((r.name === 'chat' || r.name === 'group') && !!document.querySelector('.chatpg'));
   document.body.classList.toggle('inprof', (r.name === 'profile' || r.name === 'u') && !!document.querySelector('.pf'));
   document.body.classList.remove('tb-hide');
@@ -2041,7 +2102,7 @@ function storyThumb(s) {
   if (!s) return '<span class="st-ph"></span>';
   if (s.kind === 'text') { const bg = STORY_BGS[s.bg] || STORY_BGS[0];
     return '<span class="st-ph" style="background:linear-gradient(135deg,' + bg[0] + ',' + bg[1] + ')"></span><span class="st-tx">' + esc((s.text || '').slice(0, 40)) + '</span>'; }
-  if (s.kind === 'video') { const tc = _vtCache[s.media] || s.thumb; if (tc) return '<img class="st-img" src="' + esc(tc) + '" alt="" data-fbvid="' + esc(s.media) + '"><span class="st-play">' + ICO.play + '</span>'; return vidThumbHTML(s.media); }
+  if (s.kind === 'video') { const tc = _vtCache[s.media] || s.thumb || frameOfVideo(s.media); if (tc) return '<img class="st-img" src="' + esc(tc) + '" alt="" data-fbvid="' + esc(s.media) + '"><span class="st-play">' + ICO.play + '</span>'; return vidThumbHTML(s.media); }
   return s.media ? '<img class="st-img" src="' + s.media + '" alt="">' : '<span class="st-ph"></span>';
 }
 function storiesRow() {
@@ -2050,9 +2111,12 @@ function storiesRow() {
   if (!m && !ids.length) return '';
   let out = '<div class="stories st-cards">';
   if (m) {
-    const mine = storiesOf(m.id).slice(-1)[0];
-    out += '<button class="st-card add" data-act="story-mine">' + storyThumb(mine) + '<span class="st-shade"></span>' +
+    const mine = (DB.stories || []).filter(x => x.userId === m.id).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).slice(-1)[0];
+    const pend = !!(mine && mine.pending), bad = !!(mine && mine.failed);
+    out += '<button class="st-card add' + (pend ? ' pubing' : '') + '" data-act="' + (bad ? 'story-retry' : 'story-mine') + '">' + storyThumb(mine) + '<span class="st-shade"></span>' +
       '<span class="st-av"><span class="s-av">' + avatar(m) + '</span><i data-act="story-new" aria-label="قصة جديدة">' + ICO.plus + '</i></span>' +
+      (pend ? '<span class="st-pub"><i class="ring"></i></span><span class="st-publbl">جاري النشر…</span>' : '') +
+      (bad ? '<span class="st-pub"><i class="ring bad"></i></span><span class="st-publbl fail">فشل النشر — إعادة</span>' : '') +
       '<span class="st-nm">قصتك</span></button>';
   }
   ids.forEach(id2 => { const u = user(id2), ss = storiesOf(id2), seen = storySeen(id2);
@@ -2065,7 +2129,7 @@ function addStory(data) {
   const m = me(); if (!m) return;
   DB.stories = DB.stories || [];
   const music = UI.storyMusic ? musicById(UI.storyMusic) : null;
-  DB.stories.push({ id: uid('s'), userId: m.id, kind: data.kind, media: data.media || '', text: data.text || '', bg: data.bg != null ? data.bg : 0,
+  DB.stories.push({ id: uid('s'), userId: m.id, kind: data.kind, media: data.media || '', text: data.text || '', bg: data.bg != null ? data.bg : 0, pending: 1,
     music: music ? { id: music.id, title: music.title, artist: music.artist, src: music.src } : null,
     likes: [], createdAt: now() });
   UI.storyMusic = null; UI.musicPick = false; UI.musicQ = '';
@@ -2102,6 +2166,7 @@ function storySheet() {
 }
 function stopStoryMedia() {
   clearTimeout(window._svt);
+  try { UI._armedSid = ''; } catch (e) { }
   try { const a = document.getElementById('sv-audio'); if (a) { a.pause(); a.removeAttribute('src'); try { a.load(); } catch (e) { } } } catch (e) { }
   try { const v = document.getElementById('sv-video'); if (v) { v.pause(); v.removeAttribute('src'); try { v.load(); } catch (e) { } } } catch (e) { }
 }
@@ -2205,12 +2270,27 @@ function stepStory(dir) {
   render();
 }
 function armStory() {
-  clearTimeout(window._svt);
-  { const m0 = me(), cs = storiesOf(UI.storyUser)[UI.storyIdx]; if (m0 && cs && cs.userId !== m0.id) { cs.views = cs.views || []; if (!cs.views.some(v => v.u === m0.id)) { cs.views.push({ u: m0.id, at: now() }); save(); } } }
-  if (UI.svPause) { const bi = document.querySelector('.sv-bar i.on'); if (bi) bi.style.animationPlayState = 'paused'; const v0 = document.getElementById('sv-video'); if (v0) v0.pause(); return; }
+  const cs0 = storiesOf(UI.storyUser)[UI.storyIdx];
+  const sid = cs0 ? cs0.id : '';
+  { const m0 = me(); if (m0 && cs0 && cs0.userId !== m0.id) { cs0.views = cs0.views || []; if (!cs0.views.some(v => v.u === m0.id)) { cs0.views.push({ u: m0.id, at: now() }); save(); } } }
   const a = document.getElementById('sv-audio');
-  if (a) { try { a.currentTime = 0; a.play().catch(() => { }); } catch (e) { } }
   const v = document.getElementById('sv-video');
+  if (UI.svPause) {
+    clearTimeout(window._svt);
+    const bi = document.querySelector('.sv-bar i.on'); if (bi) bi.style.animationPlayState = 'paused';
+    if (v) v.pause(); if (a) a.pause();
+    UI._armedSid = sid; return;
+  }
+  /* نفس القصة لسه شغالة: منعملش restart للصوت ولا للفيديو */
+  if (UI._armedSid === sid) {
+    if (v) { v.onended = () => { if (UI.storyUser) stepStory(1); }; if (v.paused && !UI.svPause) v.play().catch(() => { }); }
+    if (a && a.paused) a.play().catch(() => { });
+    if (!v && !window._svt) window._svt = setTimeout(() => { if (UI.storyUser) stepStory(1); }, 5200);
+    return;
+  }
+  UI._armedSid = sid;
+  clearTimeout(window._svt);
+  if (a) { try { a.currentTime = 0; a.play().catch(() => { }); } catch (e) { } }
   if (v) {
     v.onended = () => { if (UI.storyUser) stepStory(1); };
     v.muted = !!UI.svMuted; v.volume = 1;
@@ -4294,7 +4374,14 @@ document.addEventListener('click', async (e) => {
   if (act === 'music-open') { UI.musicPick = !UI.musicPick; render._keepScroll = true; render(); return; }
   if (act === 'music-pick') { UI.storyMusic = id; UI.musicPick = false; render._keepScroll = true; render(); return; }
   if (act === 'story-open') { UI.storyUser = id; UI.storyIdx = +(el.dataset.idx || 0); render(); return; }
-  if (act === 'story-close') { stopStoryMedia(); UI.svViews = null; UI.svAsk = null; UI.svPause = false; UI.storyUser = null; render(); return; }
+  if (act === 'story-retry') {
+    const m2 = me(); if (!m2) return;
+    const bad = (DB.stories || []).filter(x => x.userId === m2.id && x.failed).slice(-1)[0];
+    if (bad) { bad.failed = 0; bad.pending = 1; save(); render(); }
+    if (typeof SYNC !== 'undefined' && SYNC.active() && SYNC.pushAll) SYNC.pushAll().then(function () { try { render(); } catch (e) { } });
+    return;
+  }
+  if (act === 'story-close') { stopStoryMedia(); UI._armedSid = ''; UI.svViews = null; UI.svAsk = null; UI.svPause = false; UI.storyUser = null; render(); return; }
   if (act === 'story-next') { stepStory(1); return; }
   if (act === 'story-prev') { stepStory(-1); return; }
   if (act === 'sv-views') { svOpenSheet('views', id); return; }
@@ -5381,7 +5468,7 @@ function ovHtml(o, live, sid) { return '<div class="ov ov-' + o.t + '" data-oid=
 function storyStage(s, live) {
   const bg = STORY_BGS[s.bg] || STORY_BGS[0], f = SFILTERS[s.flt || 0][1];
   let media = '';
-  if (s.kind === 'video') media = '<video id="sv-video" playsinline data-mid="' + s.media + '" data-autoplay style="' + (f ? 'filter:' + f + ';' : '') + mtCss(s.mt) + '"></video>';
+  if (s.kind === 'video') { const pt0 = frameOfVideo(s.media) || _vtCache[s.media] || s.thumb || ''; media = '<video id="sv-video" playsinline preload="auto" data-mid="' + s.media + '" data-autoplay' + (pt0 ? ' poster="' + esc(pt0) + '"' : '') + ' style="' + (f ? 'filter:' + f + ';' : '') + mtCss(s.mt) + '"></video>'; }
   else if (s.kind === 'image') media = '<img class="sg-m" src="' + s.media + '" alt="" style="' + (f ? 'filter:' + f + ';' : '') + mtCss(s.mt) + '">';
   else if (!(s.ov || []).length) media = '<div class="sv-text">' + esc(s.text) + '</div>';
   return '<div class="sv-stage" style="' + (s.kind === 'text' ? 'background:linear-gradient(160deg,' + bg[0] + ',' + bg[1] + ')' : '') + '">' + media +
