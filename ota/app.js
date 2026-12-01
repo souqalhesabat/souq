@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.43'
+  version: '5.99.44'
 };
 
 const TYPES = {
@@ -895,10 +895,22 @@ function suggRows(m, l) {
   return l.map(u => '<div class="list-item"><a class="grow" href="#/profile/' + u.id + '" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none">' + avatar(u) +
     '<div class="grow"><div class="ttl">' + esc(u.name || u.username || '') + '</div><div class="sub">' + unHTML(u) + '</div></div></a>' + followBtn(u, m) + '</div>').join('');
 }
+function nearContactList(m, lim) {
+  const fol = new Set((DB.follows || []).filter(f => f.followerId === m.id).map(f => f.userId));
+  return (DB.users || []).filter(u => u.id !== m.id && !u.banned && !fol.has(u.id) && !isBlockedPair(m.id, u.id) && (suggMatchContact(m, u) || suggNearby(m, u)))
+    .sort((a, b) => ((suggMatchContact(m, b) ? 1 : 0) - (suggMatchContact(m, a) ? 1 : 0)) || ((DB.nearby && DB.nearby[a.id] != null ? DB.nearby[a.id] : 1e9) - (DB.nearby && DB.nearby[b.id] != null ? DB.nearby[b.id] : 1e9))).slice(0, lim);
+}
+function nearCard(m, lim) {
+  if (!m) return '';
+  const l = nearContactList(m, lim || 5); if (!l.length) return '';
+  return '<div class="section" style="margin:12px 0 0"><div class="section-head"><h3>الأشخاص القريبون وجهات الاتصال</h3></div><div class="card pad0">' +
+    l.map(u => '<div class="list-item"><a class="grow" href="#/profile/' + u.id + '" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none">' + avatar(u) +
+      '<div class="grow"><div class="ttl">' + esc(u.name || u.username || '') + '</div><div class="sub">' + unHTML(u) + '</div>' + suggChip(m, u) + '</div></a>' + followBtn(u, m) + '</div>').join('') + '</div></div>';
+}
 function suggCard(m) {
   if (!m) return '';
   const l = suggestList(m, 5);
-  return '<div class="section" style="margin:12px 0 0"><div class="section-head"><h3>اقتراحات الحسابات</h3><a href="#/explore" style="font-size:13px;color:var(--accent)">شوف الكل</a></div>' +
+  return nearCard(m, 5) + '<div class="section" style="margin:12px 0 0"><div class="section-head"><h3>اقتراحات الحسابات</h3><a href="#/explore" style="font-size:13px;color:var(--accent)">شوف الكل</a></div>' +
     (l.length ? '<div class="card pad0">' + suggRows(m, l) + '</div>' : '<div class="card empty"><b>مفيش حسابات مقترحة دلوقتي</b></div>') + '</div>';
 }
 /* ---------------- explore ---------------- */
@@ -911,7 +923,8 @@ function viewExplore() {
     .sort((a, b) => (b.views || 0) - (a.views || 0) || b.createdAt - a.createdAt).slice(0, 60);
   return '<div class="wrap" style="padding-top:16px">' +
     '<div class="searchbox" style="margin-bottom:12px">' + ICO.search + '<input id="expq" class="search" placeholder="بحث…" value="' + esc(UI.expQ) + '"></div>' +
-    (m && !q ? suggSources(m) : '') +
+
+    (q ? '' : nearCard(m, 20)) +
     '<div class="section"><div class="section-head"><h3>' + (q ? 'الأشخاص (' + ppl.length + ')' : 'اقتراحات الحسابات') + '</h3></div>' +
     (ppl.length ? '<div class="card pad0">' + ppl.map(u => '<div class="list-item">' + '<a class="grow" href="#/profile/' + u.id + '" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none">' + avatar(u) +
       '<div class="grow"><div class="ttl">' + esc(u.name) + '</div>' +
@@ -3024,6 +3037,7 @@ function viewSettingsPrivacy() {
       setAct('friend-req', 'استقبال طلبات الصداقة', m.friendReqOn === false ? 'مقفول' : 'مفتوح') +
       setAct('allow-follow', 'السماح بالمتابعة', m.followOn === false ? 'مقفول' : 'مفتوح') +
       setAct('hide-fol', 'مين يتابعني', folHidden(m) ? 'مخفية' : 'ظاهرة للكل') +
+      setAct('geo-toggle', 'الموقع القريب', localStorage.getItem('souq_geo_off_' + m.id) === '1' ? 'مقفول' : 'شغّال') +
       setAct('hide-fing', 'أنا متابع مين', fingHidden(m) ? 'مخفية' : 'ظاهرة للكل') +
       setRow('#/close', 'الأصدقاء المقربين', ((m.cf || []).length || 0) + ' شخص') +
       setRow('#/reported', 'البلاغات اللي عملتها', ((DB.reports || []).filter(function (r) { return r.by === m.id; }).length || 0) + ' بلاغ') +
@@ -3317,7 +3331,7 @@ function permsAskSheet() {
   const st = (f) => { try { return SouqNative[f]() === 'granted'; } catch (e) { return false; } };
   const row = (t, sub, act, ok) => '<div class="list-item"><div class="grow"><div class="ttl">' + t + '</div>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' + (ok ? '<span class="mini">مسموح</span>' : '<button class="btn btn-primary btn-sm" data-act="' + act + '">تفعيل</button>') + '</div>';
   return '<div class="sheet-backdrop" data-act="perms-done"></div><div class="tour" role="dialog" aria-label="الأذونات"><h3>الأذونات</h3>' +
-    '<div class="card pad0" style="margin:10px 0 14px">' + row('الإشعارات', '', 'pa-notif', st('notifStatus')) + row('المايك', 'للرسايل الصوتية', 'pa-mic', st('micStatus')) + '</div>' +
+    '<div class="card pad0" style="margin:10px 0 14px">' + row('الإشعارات', '', 'pa-notif', st('notifStatus')) + row('المايك', 'للرسايل الصوتية', 'pa-mic', st('micStatus')) + row('الموقع', '', 'pa-loc', st('locStatus')) + row('جهات الاتصال', '', 'pa-con', st('contactsStatus')) + '</div>' +
     '<div class="tour-btns"><button class="btn btn-ghost" data-act="perms-done">تخطي</button><button class="btn btn-primary" data-act="perms-done">تم</button></div></div>';
 }
 function maybePermsAsk() {
@@ -4066,6 +4080,12 @@ document.addEventListener('click', async (e) => {
 
   if (act === 'perms-done') { try { if (UI.permsAsk) localStorage.setItem('souq_permask_' + UI.permsAsk, '1'); } catch (x) { } UI.permsAsk = null; render._keepScroll = true; render(); return; }
   if (act === 'pa-notif') { try { SouqNative.askNotif(); } catch (e) { } setTimeout(function () { render._keepScroll = true; render(); }, 4000); return; }
+  if (act === 'pa-loc') { try { SouqNative.askLoc(); } catch (e) { } let n = 0; const iv = setInterval(function () { n++; let g = false; try { g = SouqNative.locStatus() === 'granted'; } catch (e) { } if (g) { clearInterval(iv); geoSync(true); render._keepScroll = true; render(); } else if (n > 40) clearInterval(iv); }, 1500); return; }
+  if (act === 'pa-con') { contactsSync(true); let n = 0; const iv = setInterval(function () { n++; let g = false; try { g = SouqNative.contactsStatus() === 'granted'; } catch (e) { } if (g || n > 40) { clearInterval(iv); render._keepScroll = true; render(); } }, 1500); return; }
+  if (act === 'geo-toggle') { const m1 = me(); if (!m1) return; const k = 'souq_geo_off_' + m1.id; const off = localStorage.getItem(k) === '1';
+    if (off) { localStorage.removeItem(k); try { if (window.SouqNative && SouqNative.locStatus() !== 'granted') SouqNative.askLoc(); } catch (e) { } geoSync(true); }
+    else { localStorage.setItem(k, '1'); DB.nearby = {}; if (typeof SB !== 'undefined') SB.rpc('clear_my_geo', {}).then(function (r) { if (!r.ok) toast('مقدرتش أقفل على السيرفر، جرّب تاني'); }); }
+    save(); render._keepScroll = true; render(); return; }
   if (act === 'pa-mic') { try { SouqNative.askMic(); } catch (e) { } setTimeout(function () { render._keepScroll = true; render(); }, 4000); return; }
   if (act === 'tour-skip') { UI.tour = null; try { localStorage.setItem('souq_tour', '1'); } catch (x) { } render._keepScroll = true; render(); return; }
   if (act === 'tour-next') {
@@ -4538,7 +4558,7 @@ document.addEventListener('submit', (e) => {
     if (lw) { toast('محاولات كتير. جرّب بعد ' + lw + ' ثانية'); return; }
     if (typeof SYNC !== 'undefined' && SYNC.enabled()) {
       SYNC.login(ident, d.pass || '').then(r => {
-        if (r && r.ok) { secOk(lkey); const u = DB.users.find(x => x.id === DB.session); if (u) logLogin(u.id, true, 'password'); save(); rememberLast(ident); if (u && u.banned) { render(); return; } nav(pendingRoute()); render(); }
+        if (r && r.ok) { secOk(lkey); if (!isEmail) { try { localStorage.setItem('souq_myphone_' + DB.session, ident.replace(/\D/g, '')); } catch (e2) { } } const u = DB.users.find(x => x.id === DB.session); if (u) logLogin(u.id, true, 'password'); save(); rememberLast(ident); if (u && u.banned) { render(); return; } nav(pendingRoute()); render(); }
         else { secFail(lkey); toast((r && r.error) || 'حصلت مشكلة في الاتصال'); }
       });
       return;
@@ -5870,20 +5890,13 @@ document.addEventListener('change', function (e) {
 /* ---------------- suggestion sources (contacts / nearby / facebook) ---------------- */
 function suggStore() { const m = me(); DB.sugg = DB.sugg || {}; DB.sugg[m.id] = DB.sugg[m.id] || {}; return DB.sugg[m.id]; }
 function normTel(x) { return String(x || '').replace(/\D/g, '').slice(-10); }
-function suggMatchContact(m, u) {
-  const st = DB.sugg && DB.sugg[m.id]; if (!st || !st.contacts || !st.contacts.on) return false;
-  const tel = normTel(u.phone); if (!tel) return false;
-  return (st.contacts.tels || []).some(t => normTel(t) === tel);
-}
-function suggNearby(m, u) {
-  const st = DB.sugg && DB.sugg[m.id]; if (!st || !st.nearby || !st.nearby.on) return false;
-  if (!u.geo || !st.nearby.lat) return false;
-  return Math.abs(u.geo.lat - st.nearby.lat) < 1 && Math.abs(u.geo.lon - st.nearby.lon) < 1;
-}
+function suggMatchContact(m, u) { return !!(DB.contactIds && DB.contactIds[u.id]); }
+function suggNearby(m, u) { return !!(DB.nearby && DB.nearby[u.id] != null); }
+function nearLabel(u) { const d = DB.nearby && DB.nearby[u.id]; if (d == null) return ''; return d <= 5 ? 'قريب منك' : '~' + Math.round(d) + ' كم'; }
 function suggChip(m, u) {
   if (!m) return '';
   if (suggMatchContact(m, u)) return '<span class="sg-chip">جهات الاتصال</span>';
-  if (suggNearby(m, u)) return '<span class="sg-chip">قريب منك</span>';
+  if (suggNearby(m, u)) return '<span class="sg-chip">' + nearLabel(u) + '</span>';
   return '';
 }
 function suggSources(m) {
@@ -6148,3 +6161,73 @@ document.addEventListener('pointerdown', function (e) {
   const b = e.target && e.target.closest && e.target.closest('form.al button[type=submit]');
   if (b) e.preventDefault();
 }, true);
+
+/* ---------------- sha256 + nearby + contacts ---------------- */
+function sha256hex(str) {
+  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const bytes = []; for (let i = 0; i < str.length; i++) bytes.push(str.charCodeAt(i) & 255);
+  const l = bytes.length * 8; bytes.push(0x80); while (bytes.length % 64 !== 56) bytes.push(0);
+  for (let i = 7; i >= 0; i--) bytes.push(i > 3 ? 0 : (l >>> (i * 8)) & 255);
+  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const rr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < bytes.length; o += 64) {
+    const w = new Array(64);
+    for (let i = 0; i < 16; i++) w[i] = (bytes[o + i * 4] << 24) | (bytes[o + i * 4 + 1] << 16) | (bytes[o + i * 4 + 2] << 8) | bytes[o + i * 4 + 3];
+    for (let i = 16; i < 64; i++) { const s0 = rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >>> 10); w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0; }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rr(e, 6) ^ rr(e, 11) ^ rr(e, 25), ch = (e & f) ^ (~e & g), t1 = (h + S1 + ch + K[i] + w[i]) | 0;
+      const S0 = rr(a, 2) ^ rr(a, 13) ^ rr(a, 22), mj = (a & b) ^ (a & c) ^ (b & c), t2 = (S0 + mj) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    H = [(H[0] + a) | 0, (H[1] + b) | 0, (H[2] + c) | 0, (H[3] + d) | 0, (H[4] + e) | 0, (H[5] + f) | 0, (H[6] + g) | 0, (H[7] + h) | 0];
+  }
+  return H.map(x => ('00000000' + (x >>> 0).toString(16)).slice(-8)).join('');
+}
+function telHash(t) { const d = normTel(t); return d.length >= 8 ? sha256hex(d) : ''; }
+var _geoBusy = false;
+function geoSync(force) {
+  try {
+    const m = me(); if (!m || _geoBusy || typeof SB === 'undefined' || !SB.signedIn || !SB.signedIn()) return;
+    if (!window.SouqNative || SouqNative.locStatus() !== 'granted' || localStorage.getItem('souq_geo_off_' + m.id) === '1') return;
+    const lk = 'souq_geo_at_' + m.id, last = +localStorage.getItem(lk) || 0;
+    if (!force && Date.now() - last < 10 * 60 * 1000) return;
+    if (!navigator.geolocation) return;
+    _geoBusy = true;
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      const la = pos.coords.latitude, lo = pos.coords.longitude;
+      SB.rpc('set_my_geo', { p_lat: la, p_lon: lo }).then(function () { return SB.rpc('nearby_users', { p_lat: la, p_lon: lo }); }).then(function (r) {
+        _geoBusy = false; localStorage.setItem(lk, String(Date.now()));
+        if (r && r.ok && Array.isArray(r.data)) { const o = {}; r.data.forEach(x => { if (x && x.id) o[x.id] = +x.distance_km || 0; }); DB.nearby = o; save(); if (/^#\/(social|explore)/.test(location.hash)) { render._keepScroll = true; render(); } }
+      }).catch(function () { _geoBusy = false; });
+    }, function () { _geoBusy = false; }, { timeout: 15000, maximumAge: 300000 });
+  } catch (e) { _geoBusy = false; }
+}
+function contactsSync(force) {
+  try {
+    const m = me(); if (!m || !window.SouqNative || typeof SB === 'undefined' || !SB.signedIn || !SB.signedIn()) return;
+    const lk = 'souq_con_at_' + m.id, last = +localStorage.getItem(lk) || 0;
+    if (!force && Date.now() - last < 6 * 3600 * 1000) return;
+    if (!force && SouqNative.contactsStatus() !== 'granted') return;
+    window.__contacts = function (list) {
+      try { delete window.__contacts; } catch (e) { window.__contacts = null; }
+      if (!list || !list.length) return;
+      const hs = []; list.forEach(c => { const h = telHash(c.tel || ''); if (h && hs.indexOf(h) < 0) hs.push(h); });
+      const chunks = []; for (let i = 0; i < hs.length; i += 500) chunks.push(hs.slice(i, i + 500));
+      const ids = {}; let p = Promise.resolve();
+      chunks.slice(0, 4).forEach(function (ch) { p = p.then(function () { return SB.rpc('match_contacts', { p_hashes: ch }); }).then(function (r) { if (r && r.ok && Array.isArray(r.data)) r.data.forEach(x => { if (x && x.user_id) ids[x.user_id] = 1; }); }); });
+      p.then(function () { localStorage.setItem(lk, String(Date.now())); DB.contactIds = ids; save(); if (/^#\/(social|explore)/.test(location.hash)) { render._keepScroll = true; render(); } }).catch(function () { });
+    };
+    SouqNative.pickContacts();
+  } catch (e) { }
+}
+function myPhoneSync() {
+  try {
+    const m = me(); if (!m || typeof SB === 'undefined' || !SB.signedIn || !SB.signedIn()) return;
+    const ph = localStorage.getItem('souq_myphone_' + m.id) || (m.phone || ''); const h = telHash(ph); if (!h) return;
+    const k = 'souq_phash_' + m.id; if (localStorage.getItem(k) === h) return;
+    SB.rpc('set_my_phone_hash', { p_hash: h }).then(function (r) { if (r && r.ok) localStorage.setItem(k, h); });
+  } catch (e) { }
+}
+setInterval(function () { if (document.hidden) return; geoSync(false); contactsSync(false); myPhoneSync(); }, 60000);
+setTimeout(function () { geoSync(false); contactsSync(false); myPhoneSync(); }, 6000);
