@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.44'
+  version: '5.99.45'
 };
 
 const TYPES = {
@@ -2205,12 +2205,23 @@ function chatUnread(c, m) {
   const ra = (c.readAt || {})[m.id] || 0;
   return (c.messages || []).filter(function (x) { return x.from !== m.id && x.at > ra && !x.removed && !x.gone; }).length;
 }
+function rcptOn(m) { try { return !!m && localStorage.getItem('souq_rcpt_off_' + m.id) !== '1'; } catch (e) { return true; } }
+function msgTick(c, msg, m) {
+  const one = '<em class="tick">' + ICO.check + '</em>';
+  if (!isU2(msg.id)) return one;
+  const dd = (cls) => '<em class="tick dd' + cls + '">' + ICO.check + ICO.check + '</em>';
+  if (rcptOn(m) && c.peerRead && msg.at <= c.peerRead) return dd(' seen');
+  if (c.peerDel && msg.at <= c.peerDel) return dd('');
+  if (c.peerRead && msg.at <= c.peerRead) return dd('');
+  return one;
+}
 function markChatRead(id) {
   const m = me(); if (!m) return;
   const c = DB.chats.find(x => x.id === id); if (!c) return;
   const last = c.messages && c.messages.length ? c.messages[c.messages.length - 1].at : now();
   c.readAt = c.readAt || {};
   if ((c.readAt[m.id] || 0) < last) { c.readAt[m.id] = last; save(); }
+  try { if (rcptOn(m) && typeof SYNC !== 'undefined' && SYNC.markRead && (c.messages || []).some(x => x.from !== m.id)) SYNC.markRead(id); } catch (e) { }
 }
 function freqRowHTML(m) {
   const n = freqIncoming(m.id).length, fr = friendsOf(m.id).length;
@@ -2291,7 +2302,7 @@ function chatThreadHTML(c, m, grp) {
     if (msg.call) { const k = msg.call; const lbl = k.st === 'missed' ? (k.mine ? 'مفيش رد' : 'مكالمة فائتة') : (k.st === 'declined' ? 'مكالمة مرفوضة' : 'مكالمة ' + String(Math.floor(k.dur / 60)).padStart(2, '0') + ':' + String(k.dur % 60).padStart(2, '0')); out += '<div class="call-note' + (k.st === 'missed' && !k.mine ? ' miss' : '') + '">' + ICO.phone + '<span>' + lbl + '</span></div>'; prev = msg; return; }
     if (msg.removed) inner = '<div class="muted-sm">اتشالت الرسالة لمخالفتها معايير المجتمع</div>';
     if (msg.gone) inner = '<div class="muted-sm">الرسالة اتحذفت</div>';
-    const meta = '<span class="mm">' + clock(msg.at) + (mine ? '<em class="tick">' + ICO.check + '</em>' : '') + (!mine && !msg.removed ? '<button class="mflag" data-act="report-open" data-kind="msg" data-id="' + c.id + '|' + msg.id + '" aria-label="إبلاغ">' + ICO.flag + '</button>' : '') + '</span>';
+    const meta = '<span class="mm">' + clock(msg.at) + (mine ? msgTick(c, msg, me()) : '') + (!mine && !msg.removed ? '<button class="mflag" data-act="report-open" data-kind="msg" data-id="' + c.id + '|' + msg.id + '" aria-label="إبلاغ">' + ICO.flag + '</button>' : '') + '</span>';
     const hx = (msg.hearts && msg.hearts.length && !msg.removed) ? '<span class="mrx">' + ICO.heartOn + (msg.hearts.length > 1 ? '<i>' + msg.hearts.length + '</i>' : '') + '</span>' : '';
     const gbio = (grp && (c.bios || {})[msg.from]) || '';
     const gby = (grp && !mine && firstInGroup && !msg.removed) ? '<span class="gbyn">' + esc((user(msg.from) || {}).name || '') + (gbio ? '<i class="gbyb">' + esc(gbio) + '</i>' : '') + '</span>' : '';
@@ -3037,6 +3048,7 @@ function viewSettingsPrivacy() {
       setAct('friend-req', 'استقبال طلبات الصداقة', m.friendReqOn === false ? 'مقفول' : 'مفتوح') +
       setAct('allow-follow', 'السماح بالمتابعة', m.followOn === false ? 'مقفول' : 'مفتوح') +
       setAct('hide-fol', 'مين يتابعني', folHidden(m) ? 'مخفية' : 'ظاهرة للكل') +
+      setAct('rcpt-toggle', 'إيصالات القراءة', rcptOn(m) ? 'شغّالة' : 'مقفولة') +
       setAct('geo-toggle', 'الموقع القريب', localStorage.getItem('souq_geo_off_' + m.id) === '1' ? 'مقفول' : 'شغّال') +
       setAct('hide-fing', 'أنا متابع مين', fingHidden(m) ? 'مخفية' : 'ظاهرة للكل') +
       setRow('#/close', 'الأصدقاء المقربين', ((m.cf || []).length || 0) + ' شخص') +
@@ -4082,6 +4094,7 @@ document.addEventListener('click', async (e) => {
   if (act === 'pa-notif') { try { SouqNative.askNotif(); } catch (e) { } setTimeout(function () { render._keepScroll = true; render(); }, 4000); return; }
   if (act === 'pa-loc') { try { SouqNative.askLoc(); } catch (e) { } let n = 0; const iv = setInterval(function () { n++; let g = false; try { g = SouqNative.locStatus() === 'granted'; } catch (e) { } if (g) { clearInterval(iv); geoSync(true); render._keepScroll = true; render(); } else if (n > 40) clearInterval(iv); }, 1500); return; }
   if (act === 'pa-con') { contactsSync(true); let n = 0; const iv = setInterval(function () { n++; let g = false; try { g = SouqNative.contactsStatus() === 'granted'; } catch (e) { } if (g || n > 40) { clearInterval(iv); render._keepScroll = true; render(); } }, 1500); return; }
+  if (act === 'rcpt-toggle') { const m2 = me(); if (!m2) return; const k2 = 'souq_rcpt_off_' + m2.id; if (rcptOn(m2)) localStorage.setItem(k2, '1'); else localStorage.removeItem(k2); render._keepScroll = true; render(); return; }
   if (act === 'geo-toggle') { const m1 = me(); if (!m1) return; const k = 'souq_geo_off_' + m1.id; const off = localStorage.getItem(k) === '1';
     if (off) { localStorage.removeItem(k); try { if (window.SouqNative && SouqNative.locStatus() !== 'granted') SouqNative.askLoc(); } catch (e) { } geoSync(true); }
     else { localStorage.setItem(k, '1'); DB.nearby = {}; if (typeof SB !== 'undefined') SB.rpc('clear_my_geo', {}).then(function (r) { if (!r.ok) toast('مقدرتش أقفل على السيرفر، جرّب تاني'); }); }

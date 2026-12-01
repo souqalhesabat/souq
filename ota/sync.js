@@ -315,6 +315,7 @@ const SYNC = (function () {
     const me = SB.uid();
     const cm = await SB.select('conversation_members', 'select=conversation_id,user_id,request_state&limit=5000');
     if (!cm.ok) return false;
+    const rc = {}; try { const rr = await SB.select('conversation_members', 'select=conversation_id,user_id,last_delivered_at,last_read_at&limit=5000'); if (rr.ok) rr.rows.forEach(x => { rc[x.conversation_id + '|' + x.user_id] = { d: x.last_delivered_at ? Date.parse(x.last_delivered_at) : 0, r: x.last_read_at ? Date.parse(x.last_read_at) : 0 }; }); } catch (e) { }
     const cv = await SB.select('conversations', 'select=id,is_group,group_id,title,last_message_at&order=last_message_at.desc&limit=300');
     if (!cv.ok) return false;
     const dmIds = cv.rows.map(c => c.id);
@@ -334,6 +335,9 @@ const SYNC = (function () {
       let lc = DB.chats.find(x => x.id === c.id);
       if (!lc) { lc = { id: c.id, createdAt: jt(c.last_message_at), postId: null, messages: [] }; DB.chats.push(lc); }
       lc.a = a; lc.b = b; lc.status = status; lc.remote = true;
+      { const po = rc[c.id + '|' + other.user_id] || {}, pm = rc[c.id + '|' + me] || {}; lc.peerDel = po.d || 0; lc.peerRead = po.r || 0;
+        const lastIn = cms.filter(x => x.sender_id !== me).map(x => Date.parse(x.created_at)).reduce((p, v) => Math.max(p, v), 0);
+        if (lastIn && lastIn > (pm.d || 0) && !(st.delSent && st.delSent[c.id] >= lastIn)) { st.delSent = st.delSent || {}; st.delSent[c.id] = lastIn; SB.rpc('mark_conversation_delivered', { p_conversation: c.id }); } }
       const have = new Set(cms.map(x => x.id)), pending = (lc.messages || []).filter(x => !isU(x.id));
       lc.messages = cms.map(x => { const ex = x.meta && x.meta.x || {}; const g = Object.assign({}, ex, { id: x.id, from: x.sender_id, at: jt(x.created_at) }); if (x.body) g.body = x.body; if (x.shared_post_id) g.postId = x.shared_post_id; if (x.is_flagged && !x.media_url && (x.kind === 'image' || x.kind === 'video')) g.removed = true; if (x.media_url) { if (x.kind === 'image') g.img = x.media_url; else if (x.kind === 'video') g.vid = x.media_url; else if (x.kind === 'sticker') g.sticker = x.media_url; else if (x.kind === 'voice') g.audio = x.media_url; } return g; }).concat(pending);
     });
@@ -590,7 +594,7 @@ const SYNC = (function () {
       clearTimeout(rtTimer);
       rtTimer = setTimeout(async () => {
         if (!active() || busy) return;
-        try { await pullChats(); const nf = await SB.select('notifications', 'select=*&order=created_at.desc&limit=100'); if (nf.ok) { const me = SB.uid(); DB.notifs = (DB.notifs || []).filter(n => !isU(n.id)); nf.rows.forEach(n => { const pl = n.payload || {}; DB.notifs.push({ id: n.id, to: me, from: pl.actor_id || '', kind: n.kind, postId: pl.post_id || '', at: jt(n.created_at), read: !!n.read_at, title: n.title || '', body: n.body || '' }); }); } localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { }
+        try { await pullChats(); try { const hm = /^#\/chat\/(.+)$/.exec(location.hash || ''); if (hm && !document.hidden && typeof markChatRead === 'function') markChatRead(hm[1]); } catch (e) { } const nf = await SB.select('notifications', 'select=*&order=created_at.desc&limit=100'); if (nf.ok) { const me = SB.uid(); DB.notifs = (DB.notifs || []).filter(n => !isU(n.id)); nf.rows.forEach(n => { const pl = n.payload || {}; DB.notifs.push({ id: n.id, to: me, from: pl.actor_id || '', kind: n.kind, postId: pl.post_id || '', at: jt(n.created_at), read: !!n.read_at, title: n.title || '', body: n.body || '' }); }); } localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { }
         if (!document.activeElement || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { try { render._keepScroll = true; render(); } catch (e) { } }
       }, 350);
     });
@@ -741,6 +745,11 @@ const SYNC = (function () {
     if (pr.rows.length) DB.users = (DB.users || []).filter(u => ids.has(u.id));
     return sig() !== b;
   }
+  async function markRead(convId) {
+    if (!active() || !isU(convId)) return;
+    st.rdSent = st.rdSent || {}; if (Date.now() - (st.rdSent[convId] || 0) < 3000) return; st.rdSent[convId] = Date.now();
+    SB.rpc('mark_conversation_read', { p_conversation: convId });
+  }
   async function loadConfig() {
     try { const r = await SB.select('app_config', 'select=key,value'); if (r.ok) { const c = {}; (r.rows || []).forEach(x => { c[x.key] = x.value; }); DB.cfg = c; if (typeof applyCfg === 'function') applyCfg(); } } catch (e) { }
   }
@@ -864,7 +873,7 @@ const SYNC = (function () {
     window.addEventListener('online', () => { tick(); sched(); });
     if (active()) { rtStart(); pull(true).then(() => { st.myLikes = st.myLikes || new Set(); try { render._keepScroll = true; render(); } catch (e) { } }); }
   }
-  return { pullUsers, adminSetAdmin, adminSetConfig, adminExport, loadConfig, adminDeletePost, adminDeleteComment, friendSend, friendResolve, adminBan, adminDeleteUser, adminSetFlag, adminBroadcast, pullFlags, adminFindUser, adminSetVerified, sendEmailCode, verifyEmailCode, resetPasswordWithCode, checkText, uploadAudio, sampleFrames, uploadVideoFrames, searchUsers, groupSettings, addGroupMembers, groupJoinRequests, groupResolveRequest, groupJoin, groupMyJoinState, groupInvite, groupInviteRegen, groupInvitePreview, groupJoinLink, reviewQueue, resolvePost, createHighlight, addStoryToHighlight, pinPost, reportViolation, purgeDemo, signDB, freshCode, verifyPass, changePassword, recover, fmtCode, dbg: () => st, setRequestState, pullChats, enabled, active, isRemote, register, login, logout, pull, sched, start, pseudo, pushAll, ensureUrl };
+  return { markRead, pullUsers, adminSetAdmin, adminSetConfig, adminExport, loadConfig, adminDeletePost, adminDeleteComment, friendSend, friendResolve, adminBan, adminDeleteUser, adminSetFlag, adminBroadcast, pullFlags, adminFindUser, adminSetVerified, sendEmailCode, verifyEmailCode, resetPasswordWithCode, checkText, uploadAudio, sampleFrames, uploadVideoFrames, searchUsers, groupSettings, addGroupMembers, groupJoinRequests, groupResolveRequest, groupJoin, groupMyJoinState, groupInvite, groupInviteRegen, groupInvitePreview, groupJoinLink, reviewQueue, resolvePost, createHighlight, addStoryToHighlight, pinPost, reportViolation, purgeDemo, signDB, freshCode, verifyPass, changePassword, recover, fmtCode, dbg: () => st, setRequestState, pullChats, enabled, active, isRemote, register, login, logout, pull, sched, start, pseudo, pushAll, ensureUrl };
 })();
 SYNC.start();
 setInterval(function () { try { if (SYNC.active() && !document.hidden) SYNC.signDB().then(function (ch) { if (ch) { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { } } }); } catch (e) { } }, 240000);

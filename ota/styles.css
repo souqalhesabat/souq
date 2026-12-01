@@ -2403,3 +2403,8 @@ html, body, #app, .wrap, .cp-thread, .mcar-track, .filters, .chips, .pf-tabs, .s
 .pf .pf-head { margin-bottom: -27px !important; }
 .pf .pf-cstats { gap: 14px !important; padding-inline-start: 14px !important; }
 .pf .pf-cstats .pf-s { min-width: 50px !important; }
+
+.cbub .tick.dd { width: 20px; display: inline-flex; align-items: center; }
+.cbub .tick.dd svg { width: 13px; height: 13px; flex: none; }
+.cbub .tick.dd svg + svg { margin-inline-start: -8px; }
+.cbub .tick.dd.seen { color: #5aa7ff; }
