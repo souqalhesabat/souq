@@ -503,7 +503,7 @@ const SYNC = (function () {
     await SB.update('conversation_members', 'conversation_id=eq.' + convId + '&user_id=eq.' + SB.uid(), { request_state: state });
   }
   let chatPoll = null;
-  function chatTick() { if (document.hidden || !active() || !/^#\/(chat|chats|group)/.test(location.hash)) return; pullChats().then(ok => { if (ok) { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { } if (!document.activeElement || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { render._keepScroll = true; render(); } } }); }
+  function chatTick() { if (document.hidden || !active() || !/^#\/(chat|chats|group)/.test(location.hash)) return; pullChats().then(ok => { if (ok) { try { if (typeof save === 'function') save(); } catch (e) { } if (!document.activeElement || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { render._keepScroll = true; render(); } } }); }
 
 
   /* ---------- متابعة / بلوك / محفوظات ---------- */
@@ -691,24 +691,52 @@ const SYNC = (function () {
       const q = await SB.select('profile_highlights', 'select=position&user_id=eq.' + me + '&order=position.desc&limit=1');
       const pos = q.ok && q.rows && q.rows[0] ? (+q.rows[0].position || 0) + 1 : 0;
       const ins = await SB.insert('profile_highlights', { user_id: me, title: String(title || '').slice(0, 30), cover_url: cover || null, position: pos });
-      if (!ins.ok) return { ok: false, error: r.error || ins.error || '' };
-      return { ok: true, row: ins.row };
+      if (!ins.ok) return { ok: false, error: ins.error || r.error || '' };
+      let row = ins.row;
+      if (!row || !row.id) {
+        try {
+          const q3 = await SB.select('profile_highlights', 'select=id,title&user_id=eq.' + me + '&order=created_at.desc&limit=1');
+          row = q3.ok && q3.rows && q3.rows[0] ? q3.rows[0] : null;
+        } catch (e) { }
+      }
+      if (!row || !row.id) return { ok: false, error: 'no_row_back' };
+      return { ok: true, row: row };
     } catch (e) { return { ok: false, error: r.error || '' }; }
   }
   async function addStoryToHighlight(hid, sid, mediaUrl, caption) {
-    const r = await SB.rpc('add_story_to_highlight', { p_highlight: hid, p_story: sid });
-    if (r.ok) return { ok: true, error: '' };
-    /* لو الدالة مش متاحة: إدخال مباشر (سياسة المالك على highlight_items) */
+    const me = SB.uid() || (typeof DB !== 'undefined' ? DB.session : null);
+    let rpcErr = '';
     try {
-      const me = SB.uid() || (typeof DB !== 'undefined' ? DB.session : null);
-      if (!me) return { ok: false, error: r.error || '' };
-      const q = await SB.select('highlight_items', 'select=position&highlight_id=eq.' + hid + '&order=position.desc&limit=1');
-      const pos = q.ok && q.rows && q.rows[0] ? (+q.rows[0].position || 0) + 1 : 0;
-      const row = { highlight_id: hid, user_id: me, story_id: sid, media_url: mediaUrl || null, text_content: String(caption || '') || null, position: pos };
-      let ins = await SB.insert('highlight_items', row);
-      if (!ins.ok) { delete row.text_content; delete row.position; ins = await SB.insert('highlight_items', row); }
-      return { ok: ins.ok, error: ins.ok ? '' : (ins.error || r.error || '') };
-    } catch (e) { return { ok: false, error: r.error || '' }; }
+      const r = await SB.rpc('add_story_to_highlight', { p_highlight: hid, p_story: sid });
+      if (!r.ok) rpcErr = r.error || '';
+    } catch (e) { rpcErr = String((e && e.message) || e); }
+    /* نتأكد إن الصف اتحفظ فعلًا، مش بس إن النداء رجع ok */
+    try {
+      const chk = await SB.select('highlight_items', 'select=id&highlight_id=eq.' + hid + '&story_id=eq.' + sid + '&limit=1');
+      if (chk.ok && chk.rows && chk.rows.length) return { ok: true, error: '' };
+    } catch (e) { }
+    if (!me) return { ok: false, error: rpcErr || 'not_signed_in' };
+    try {
+      let pos = 0;
+      try {
+        const q2 = await SB.select('highlight_items', 'select=position&highlight_id=eq.' + hid + '&order=position.desc&limit=1');
+        pos = q2.ok && q2.rows && q2.rows[0] ? (+q2.rows[0].position || 0) + 1 : 0;
+      } catch (e) { }
+      const tries = [
+        { highlight_id: hid, user_id: me, story_id: sid, media_url: mediaUrl || null, text_content: String(caption || '') || null, position: pos },
+        { highlight_id: hid, user_id: me, story_id: sid, media_url: mediaUrl || null, text_content: String(caption || '') || null },
+        { highlight_id: hid, user_id: me, story_id: sid, media_url: mediaUrl || null },
+        { highlight_id: hid, user_id: me, media_url: mediaUrl || null },
+        { highlight_id: hid, user_id: me }
+      ];
+      let last = rpcErr;
+      for (let i = 0; i < tries.length; i++) {
+        const ins = await SB.insert('highlight_items', tries[i]);
+        if (ins.ok) return { ok: true, error: '' };
+        last = ins.error || last;
+      }
+      return { ok: false, error: last || 'insert_failed' };
+    } catch (e) { return { ok: false, error: rpcErr || String((e && e.message) || e) }; }
   }
   async function renameHighlight(hid, title) {
     const r = await SB.update('profile_highlights', 'id=eq.' + hid, { title: String(title || '').slice(0, 30) });
@@ -904,8 +932,8 @@ const SYNC = (function () {
   async function logout() { rtStop(); try { await SB.signOut(); } catch (e) { } st = { prof: '', myLikes: null, myPosts: null, myComments: null, sync: 0 }; }
   function start() {
     if (poll) return; if (typeof SB === 'undefined') return;
-    const tick = () => { if (document.hidden || !active()) return; pull().then(ok => { if (ok && !busy) { try { render._keepScroll = true; if (!document.activeElement || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) render(); } catch (e) { } } }); };
-    poll = setInterval(tick, 30000); chatPoll = setInterval(chatTick, 6000);
+    const tick = () => { if (document.hidden || !active()) return; pull().then(ch => { if (ch && !busy) { try { render._keepScroll = true; if (!document.activeElement || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) render(); } catch (e) { } } }); };
+    poll = setInterval(tick, 45000); chatPoll = setInterval(chatTick, 6000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
     window.addEventListener('online', () => { tick(); sched(); });
     if (active()) { rtStart(); pull(true).then(() => { st.myLikes = st.myLikes || new Set(); try { render._keepScroll = true; render(); } catch (e) { } }); }

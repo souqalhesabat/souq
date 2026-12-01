@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.57'
+  version: '5.99.58'
 };
 
 const TYPES = {
@@ -134,7 +134,15 @@ function load() {
   try { const r = localStorage.getItem(KEY); if (r) { DB = JSON.parse(r); if (DB.users) { migrate(); purgeSample(); return; } } } catch (e) { }
   DB = seed(); save();
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { } try { if (typeof SYNC !== 'undefined') SYNC.sched(); } catch (e) { } }
+var _saveT = 0, _saveDirty = false;
+function saveNow() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { } _saveDirty = false; }
+function save() {
+  _saveDirty = true;
+  if (!_saveT) { _saveT = setTimeout(function () { _saveT = 0; if (_saveDirty) saveNow(); }, 700); }
+  try { if (typeof SYNC !== 'undefined') SYNC.sched(); } catch (e) { }
+}
+window.addEventListener('pagehide', function () { if (_saveDirty) saveNow(); });
+document.addEventListener('visibilitychange', function () { if (document.hidden && _saveDirty) saveNow(); });
 
 /* ---------------- media store (فيديو/ملفات كبيرة في IndexedDB) ---------------- */
 function isVidRef(s) { return /^idbv:/.test(s || '') || /^data:video/.test(s || ''); }
@@ -2010,6 +2018,13 @@ function storySheet() {
     '</div>' +
   '</div>';
 }
+function stopStoryMedia() {
+  clearTimeout(window._svt);
+  try { const a = document.getElementById('sv-audio'); if (a) { a.pause(); a.removeAttribute('src'); try { a.load(); } catch (e) { } } } catch (e) { }
+  try { const v = document.getElementById('sv-video'); if (v) { v.pause(); v.removeAttribute('src'); try { v.load(); } catch (e) { } } } catch (e) { }
+}
+document.addEventListener('visibilitychange', function () { if (document.hidden) stopStoryMedia(); });
+window.addEventListener('pagehide', function () { stopStoryMedia(); });
 function storyViewer() {
   if (!UI.storyUser) return '';
   const m = me();
@@ -2102,7 +2117,7 @@ function stepStory(dir) {
   if (idx >= ss.length) {
     const i = ids.indexOf(UI.storyUser);
     if (i >= 0 && i < ids.length - 1) { UI.storyUser = ids[i + 1]; UI.storyIdx = 0; }
-    else { UI.storyUser = null; clearTimeout(window._svt); render(); return; }
+    else { stopStoryMedia(); UI.storyUser = null; render(); return; }
   } else UI.storyIdx = idx;
   render();
 }
@@ -3458,7 +3473,7 @@ function maybePermsAsk() {
     UI.permsAsk = m.id; render._keepScroll = true; render();
   } catch (e) { }
 }
-setInterval(maybePermsAsk, 1500);
+setInterval(maybePermsAsk, 8000);
 function tourSheet() {
   return '';
   if (UI.tour == null || !me()) return '';
@@ -4166,7 +4181,7 @@ document.addEventListener('click', async (e) => {
   if (act === 'music-open') { UI.musicPick = !UI.musicPick; render._keepScroll = true; render(); return; }
   if (act === 'music-pick') { UI.storyMusic = id; UI.musicPick = false; render._keepScroll = true; render(); return; }
   if (act === 'story-open') { UI.storyUser = id; UI.storyIdx = +(el.dataset.idx || 0); render(); return; }
-  if (act === 'story-close') { UI.svViews = null; UI.svAsk = null; UI.svPause = false; UI.storyUser = null; clearTimeout(window._svt); render(); return; }
+  if (act === 'story-close') { stopStoryMedia(); UI.svViews = null; UI.svAsk = null; UI.svPause = false; UI.storyUser = null; render(); return; }
   if (act === 'story-next') { stepStory(1); return; }
   if (act === 'story-prev') { stepStory(-1); return; }
   if (act === 'sv-views') { svOpenSheet('views', id); return; }
@@ -4195,6 +4210,7 @@ document.addEventListener('click', async (e) => {
       const s0 = DB.stories[si];
       const other = s0.userId !== m.id;
       if (other && !confirm('تمسح قصة ' + (user(s0.userId).name || '') + '؟')) return;
+      stopStoryMedia();
       DB.stories.splice(si, 1); save(); toast('اتمسحت القصة');
       if (other && typeof SYNC !== 'undefined' && SYNC.active() && SYNC.adminDeleteStory) {
         SYNC.adminDeleteStory(s0.id).then(function (r) { if (!r || !r.ok) toast('مش عارف أمسحها من السيرفر دلوقتي'); });
@@ -4279,8 +4295,11 @@ document.addEventListener('click', async (e) => {
     const st2 = (DB.stories || []).find(x => x.id === sid2) || (DB.myStoriesAll || []).find(x => x.id === sid2);
     if (typeof SYNC !== 'undefined' && SYNC.active()) {
       SYNC.addStoryToHighlight(hid, sid2, st2 ? st2.media : '').then(function (r) {
-        if (!r.ok) { toast(/close_friends/.test(r.error || '') ? 'قصص المقربين مش بتنفع في الهايلايت' : (/story_not_cleared/.test(r.error || '') ? 'القصة لسه بتتفحص' : 'مش عارف أضيف دلوقتي')); }
-        else { toast('اتضافت'); nav('#/profile'); }
+        if (!r.ok) {
+          const er = String(r.error || '');
+          toast(/close_friends/.test(er) ? 'قصص المقربين مش بتنفع في الهايلايت' : (/story_not_cleared/.test(er) ? 'القصة لسه بتتفحص' : 'مش عارف أضيف: ' + er.slice(0, 70)));
+          console.warn('hl-add', er);
+        } else { toast('اتضافت'); nav('#/profile'); }
         return SYNC.pull(true);
       }).then(function () { render(); });
     } else { toast('محتاج نت'); }
@@ -4628,12 +4647,20 @@ document.addEventListener('submit', (e) => {
       return;
     }
     SYNC.createHighlight(t).then(function (r) {
-      if (!r.ok) { toast(/highlight_limit/.test(r.error || '') ? 'الحد الأقصى 10 هايلايتس' : 'مش عارف أعمل هايلايت دلوقتي'); return null; }
+      if (!r.ok) {
+        const er = String(r.error || '');
+        toast(/highlight_limit/.test(er) ? 'الحد الأقصى 10 هايلايتس' : 'مش عارف أعمل هايلايت: ' + er.slice(0, 70));
+        console.warn('hl-new', er); return null;
+      }
       const hid = r.row && r.row.id;
-      if (!hid) return null;
+      if (!hid) { toast('مش عارف أعمل هايلايت دلوقتي'); return null; }
       const st3 = (DB.stories || []).find(x => x.id === sid) || (DB.myStoriesAll || []).find(x => x.id === sid);
       return SYNC.addStoryToHighlight(hid, sid, st3 ? st3.media : '', t).then(function (r2) {
-        if (!r2.ok) { toast(/close_friends/.test(r2.error || '') ? 'قصص المقربين مش بتنفع في الهايلايت' : 'مش عارف أضيف القصة'); return null; }
+        if (!r2.ok) {
+          const e2 = String(r2.error || '');
+          toast(/close_friends/.test(e2) ? 'قصص المقربين مش بتنفع في الهايلايت' : 'مش عارف أضيف القصة: ' + e2.slice(0, 70));
+          console.warn('hl-new-item', e2); return null;
+        }
         toast('اتعمل الهايلايت'); return SYNC.pull(true);
       });
     }).then(function () { nav('#/profile'); render(); });
@@ -6377,7 +6404,7 @@ setInterval(function () {
     const ae = document.activeElement; if (ae && /INPUT|TEXTAREA/.test(ae.tagName)) return;
     SYNC.pullUsers().then(function (ch) { if (ch && /^#\/(social|explore)/.test(location.hash)) { save(); render._keepScroll = true; render(); } });
   } catch (e) { }
-}, 10000);
+}, 45000);
 var _admTick = 0;
 setInterval(function () {
   try {
