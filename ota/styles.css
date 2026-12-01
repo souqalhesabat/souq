@@ -724,6 +724,7 @@ a.list-item { color: var(--text); }
 .p-hl .hl { display: flex; flex-direction: column; align-items: center; gap: 5px; background: none; border: 0; color: var(--muted); font-family: inherit; font-size: 11.5px; padding: 0; cursor: pointer; flex: none; }
 .p-hl .hl-c { width: 60px; height: 60px; border-radius: 50%; border: 1.5px solid var(--line); display: flex; align-items: center; justify-content: center; background: var(--card2); overflow: hidden; color: #fff; }
 .p-hl .hl-c small { font-size: 9.5px; line-height: 1.35; padding: 6px; text-align: center; display: block; }
+.p-hl .hl-c .hl-ph { display: block; width: 100%; height: 100%; background: linear-gradient(135deg, #2b3444, #171c25); }
 .p-hl .hl-c img, .p-hl .hl-c video { width: 100%; height: 100%; object-fit: cover; }
 .p-hl .hl-c svg { width: 22px; height: 22px; }
 .p-hl .hl-c.add { color: var(--text); border-style: dashed; }

@@ -748,6 +748,19 @@ const SYNC = (function () {
         const m = b.story_id && map[b.story_id] ? map[b.story_id].media : '';
         if (isHttp(m) && await fixHlRow(b.id, m, '', b.highlight_id)) fixed++; else lost++;
       }
+      /* غلاف ناقص لبقية الهايلايتس */
+      try {
+        const hl = await SB.select('profile_highlights', 'select=id,cover_url&user_id=eq.' + me + '&limit=50');
+        if (hl.ok) {
+          const byH = {};
+          (r.rows || []).forEach(x => { const m = isHttp(x.media_url) ? x.media_url : (x.story_id && map[x.story_id] ? map[x.story_id].media : ''); if (m && !byH[x.highlight_id]) byH[x.highlight_id] = m; });
+          for (const h of (hl.rows || [])) {
+            if (isHttp(h.cover_url)) continue;
+            const m = byH[h.id];
+            if (isHttp(m)) { const u = await SB.update('profile_highlights', 'id=eq.' + h.id, { cover_url: m }); if (u.ok) fixed++; }
+          }
+        }
+      } catch (e) { }
       if (fixed) { try { await pull(true); } catch (e) { } }
     } catch (e) { }
     return { ok: true, fixed: fixed, lost: lost };

@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.64'
+  version: '5.99.65'
 };
 
 const TYPES = {
@@ -2603,15 +2603,18 @@ function viewProfile(id, list) {
     : pAvatar;
   const myHls = ((DB.highlights || []).filter(h => h.userId === u.id)).sort((x, y) => (x.pos || 0) - (y.pos || 0));
   const hlBtn = h => {
-    const its = (DB.hlItems || []).filter(i => i.hlId === h.id);
+    const its = (DB.hlItems || []).filter(i => i.hlId === h.id).sort((a, b) => (a.pos || 0) - (b.pos || 0) || (a.at || 0) - (b.at || 0));
     const it0 = its[0];
     const stx = it0 ? (DB.stories || []).concat(DB.myStoriesAll || []).find(function (x) { return x.id === it0.storyId; }) : null;
-    let mv = it0 && /^https?:\/\//.test(String(it0.media || '')) ? it0.media : (stx && /^https?:\/\//.test(String(stx.media || '')) ? stx.media : '');
-    const isVidM = !!mv && (/\.(mp4|mov|webm)(\?|$)/i.test(mv) || (stx && stx.kind === 'video'));
-    const cv = h.cover || (isVidM ? (frameOfVideo(mv) || _vtCache[mv] || '') : mv);
+    const med = it0 ? hlMediaOf(it0) : '';
+    const isVidM = !!(med && (/\.(mp4|mov|webm)(\?|$)/i.test(med) || (stx && stx.kind === 'video')));
+    let cv = String(h.cover || '');
+    if (!cv && med && !isVidM) cv = med;
+    if (isVidM) cv = _vtCache[med] || (stx && stx.thumb) || frameOfVideo(med) || '';
     const own = isMe && h.userId === u.id;
-    const inner = cv ? '<img src="' + esc(cv) + '" alt="" loading="lazy"' + (isVidM ? ' data-fbvid="' + esc(mv) + '"' : '') + '>'
-      : (isVidM ? '<video muted playsinline preload="metadata" data-mid="' + esc(mv) + '"></video>' : '<small>' + esc((h.title || '').slice(0, 8)) + '</small>');
+    /* الغلاف دايمًا صورة القصة أو فريم الفيديو — مش الاسم المكتوب */
+    const inner = cv ? '<img src="' + esc(cv) + '" alt="" loading="lazy"' + (isVidM ? ' data-fbvid="' + esc(med) + '"' : '') + '>'
+      : (isVidM ? '<video muted playsinline preload="metadata" data-mid="' + esc(med) + '"></video>' : '<span class="hl-ph"></span>');
     return '<button class="hl" data-act="hl-view" data-id="' + h.id + '"' + (own ? ' data-own="1"' : '') + '><span class="hl-c">' + inner +
       '</span><span>' + esc(h.title || '') + '</span></button>';
   };
