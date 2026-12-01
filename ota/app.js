@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.53'
+  version: '5.99.54'
 };
 
 const TYPES = {
@@ -769,7 +769,7 @@ function render() {
       }
     });
   } catch (e) { }
-  document.getElementById('app').innerHTML = '<div id="offbar" class="offbar" hidden>مفيش اتصال بالإنترنت</div>' + topbar() + body + (footerOk() ? footer() : '') + commentsSheet() + shareSheet() + contactSheet() + storySheet() + storyViewer() + lightbox() + tourSheet() + permsAskSheet() + reportSheet() + rateSheet() + callOverlay() + grpSheets() + '<div id="stkSheet">' + stickerSheet() + '</div>' + msgMenuSheet() + mediaEditor() + updSheet(); refreshPerms(); try { injectListSearch(); } catch (e) { } try { syncOv(); } catch (e) { } try { syncTabBadge(); } catch (e) { } if (UI.editPost) { try { paintPreviews(); } catch (e) { } }
+  document.getElementById('app').innerHTML = '<div id="offbar" class="offbar" hidden>مفيش اتصال بالإنترنت</div>' + topbar() + body + (footerOk() ? footer() : '') + commentsSheet() + shareSheet() + contactSheet() + storySheet() + storyViewer() + lightbox() + tourSheet() + permsAskSheet() + reportSheet() + rateSheet() + callOverlay() + grpSheets() + '<div id="stkSheet">' + stickerSheet() + '</div>' + msgMenuSheet() + mediaEditor() + updSheet() + hlMenuSheet(); refreshPerms(); try { injectListSearch(); } catch (e) { } try { syncOv(); } catch (e) { } try { syncTabBadge(); } catch (e) { } if (UI.editPost) { try { paintPreviews(); } catch (e) { } }
   document.getElementById('tabbar').hidden = ((r.name === 'chat' || r.name === 'group') && !!document.querySelector('.chatpg'));
   document.body.classList.toggle('inprof', (r.name === 'profile' || r.name === 'u') && !!document.querySelector('.pf'));
   document.body.classList.remove('tb-hide');
@@ -2503,7 +2503,16 @@ function viewProfile(id, list) {
     ? '<div class="p-avw">' + pAvatar + '<button class="add-badge" data-act="story-new" aria-label="أضف قصة">' + ICO.plus + '</button></div>'
     : pAvatar;
   const myHls = ((DB.highlights || []).filter(h => h.userId === u.id)).sort((x, y) => (x.pos || 0) - (y.pos || 0));
-  const hlBtn = h => '<button class="hl" data-act="hl-open" data-id="' + h.id + '"><span class="hl-c">' + (h.cover ? '<img src="' + h.cover + '" alt="">' : '<small>' + esc((h.title || '').slice(0, 8)) + '</small>') + '</span><span>' + esc(h.title || '') + '</span></button>';
+  const hlBtn = h => {
+    const it0 = (DB.hlItems || []).filter(i => i.hlId === h.id)[0];
+    const mv = it0 && it0.media ? it0.media : '';
+    const isVidM = /\.(mp4|mov|webm)$/i.test(mv);
+    const cv = h.cover || (mv ? (isVidM ? (frameOfVideo(mv) || mv) : mv) : '');
+    const own = isMe && h.userId === u.id;
+    return '<button class="hl" data-act="' + (own ? 'hl-menu' : 'hl-open') + '" data-id="' + h.id + '"><span class="hl-c">' +
+      (cv ? '<img src="' + esc(cv) + '" alt="" loading="lazy"' + (isVidM ? ' data-fbvid="' + esc(mv) + '"' : '') + '>' : '<small>' + esc((h.title || '').slice(0, 8)) + '</small>') +
+      '</span><span>' + esc(h.title || '') + '</span></button>';
+  };
   const hl = (isMe || myHls.length) ? '<div class="p-hl">' +
     myHls.map(hlBtn).join('') +
     (isMe ? '<button class="hl" data-act="hl-pick"><span class="hl-c add">' + ICO.plus + '</span><span>إضافة</span></button>' : '') +
@@ -4266,6 +4275,23 @@ document.addEventListener('click', async (e) => {
     }
     return;
   }
+  if (act === 'hl-menu') { UI.hlMenu = id; render._keepScroll = true; render(); return; }
+  if (act === 'hl-menu-close') { UI.hlMenu = null; render._keepScroll = true; render(); return; }
+  if (act === 'hl-remove') {
+    UI.hlMenu = null;
+    const h0 = (DB.highlights || []).find(x => x.id === id); if (!h0) return;
+    if (!confirm('تشيل الهايلايت ده من البروفايل؟')) { render._keepScroll = true; render(); return; }
+    DB.highlights = (DB.highlights || []).filter(x => x.id !== id);
+    DB.hlItems = (DB.hlItems || []).filter(x => x.hlId !== id);
+    save(); render._keepScroll = true; render();
+    if (typeof SYNC !== 'undefined' && SYNC.active() && SYNC.removeHighlight) {
+      SYNC.removeHighlight(id).then(function (r) {
+        if (!r.ok) toast('مش عارف أشيله من السيرفر دلوقتي');
+        return SYNC.pull(true);
+      }).then(function () { render._keepScroll = true; render(); });
+    }
+    return;
+  }
   if (act === 'upd-later') { UI.updApk = null; UI.updBusy = false; render._keepScroll = true; render(); return; }
   if (act === 'upd-go') {
     const a = UI.updApk; if (!a || !a.url) return;
@@ -4565,6 +4591,15 @@ document.addEventListener('submit', (e) => {
     if (!t) return;
     if (modCheck(t) === 'severe') { violation('insult', 'الاسم', t); return; }
     if (typeof SYNC === 'undefined' || !SYNC.active()) { toast('محتاج نت'); return; }
+    const exHl = (DB.highlights || []).find(x => x.userId === m.id && String(x.title || '').trim() === t);
+    if (exHl) {
+      const st4 = (DB.stories || []).find(x => x.id === sid) || (DB.myStoriesAll || []).find(x => x.id === sid);
+      SYNC.addStoryToHighlight(exHl.id, sid, st4 ? st4.media : '', t).then(function (r2) {
+        if (!r2.ok) { toast(/close_friends/.test(r2.error || '') ? 'قصص المقربين مش بتنفع في الهايلايت' : 'مش عارف أضيف القصة'); return null; }
+        return SYNC.pull(true);
+      }).then(function () { nav('#/profile'); render(); });
+      return;
+    }
     SYNC.createHighlight(t).then(function (r) {
       if (!r.ok) { toast(/highlight_limit/.test(r.error || '') ? 'الحد الأقصى 10 هايلايتس' : 'مش عارف أعمل هايلايت دلوقتي'); return null; }
       const hid = r.row && r.row.id;
@@ -6433,6 +6468,16 @@ function updCheck(force) {
     })
     .catch(function () { _updBusy = false; });
 }
+function hlMenuSheet() {
+  if (!UI.hlMenu) return '';
+  const h = (DB.highlights || []).find(x => x.id === UI.hlMenu);
+  if (!h) return '';
+  return '<div class="sheet-backdrop rp-bd" data-act="hl-menu-close"></div><div class="tour rp" role="dialog">' +
+    '<h3>' + esc(h.title || 'هايلايت') + '</h3>' +
+    '<button class="btn btn-primary btn-block" data-act="hl-open" data-id="' + h.id + '" style="margin-top:10px">فتح</button>' +
+    '<button class="btn btn-line btn-block" data-act="hl-remove" data-id="' + h.id + '" style="margin-top:8px;color:#e0716f">إزالة من البروفايل</button>' +
+    '<button class="btn btn-ghost btn-block" data-act="hl-menu-close" style="margin-top:8px">إلغاء</button></div>';
+}
 function updSheet() {
   const a = UI.updApk; if (!a) return '';
   return '<div class="sheet-backdrop rp-bd" data-act="upd-later"></div><div class="tour rp" role="dialog">' +
@@ -6453,7 +6498,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 /* ---------------- زرار الرجوع / إيماءة الرجوع ---------------- */
 var _ovPushed = false, _ovIgnore = 0;
 function ovOpen() {
-  return !!(UI.sheetFor || UI.shareFor || UI.contactFor || UI.reportFor || UI.storySheet || UI.storyUser || UI.lb || UI.rateFor || UI.msgMenu || UI.stk || UI.media || UI.grpNew || UI.grpEdit || UI.grpReqs || UI.qmenu || UI.grpMsg || UI.menuFor || UI.svMenu || UI.svViews || UI.svAsk || UI.svHide || UI.musicPick || UI.reportFor || (typeof SED !== 'undefined' && SED) || UI.updApk || UI.permsAsk || UI.chatMenu || UI.chatInfo || UI.grpMenu || UI.grpInfo || UI.callIn || UI.callOut);
+  return !!(UI.sheetFor || UI.shareFor || UI.contactFor || UI.reportFor || UI.storySheet || UI.storyUser || UI.lb || UI.rateFor || UI.msgMenu || UI.stk || UI.media || UI.grpNew || UI.grpEdit || UI.grpReqs || UI.qmenu || UI.grpMsg || UI.menuFor || UI.svMenu || UI.svViews || UI.svAsk || UI.svHide || UI.musicPick || UI.reportFor || (typeof SED !== 'undefined' && SED) || UI.updApk || UI.hlMenu || UI.permsAsk || UI.chatMenu || UI.chatInfo || UI.grpMenu || UI.grpInfo || UI.callIn || UI.callOut);
 }
 function ovClose() {
   if (typeof SED !== 'undefined' && SED) { if (document.getElementById('seSheet')) { try { closeStudioSheet(); } catch (e) { } return; } studioClose(); }
@@ -6463,7 +6508,7 @@ function ovClose() {
   UI.storySheet = false; UI.musicPick = false;
   if (UI.callIn || UI.callOut) { try { RING.stop(); } catch (e) { } UI.callIn = null; UI.callOut = null; }
   UI.chatMenu = null; UI.chatInfo = null; UI.grpMenu = null; UI.grpInfo = null;
-  UI.updApk = null; UI.updBusy = false;
+  UI.updApk = null; UI.updBusy = false; UI.hlMenu = null;
   if (UI.storyUser) { UI.storyUser = null; clearTimeout(window._svt); }
   render._keepScroll = true; render();
 }
