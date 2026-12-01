@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.60'
+  version: '5.99.61'
 };
 
 const TYPES = {
@@ -4344,14 +4344,23 @@ document.addEventListener('click', async (e) => {
     const hid = id, sid2 = el.dataset.sid;
     const st2 = (DB.stories || []).find(x => x.id === sid2) || (DB.myStoriesAll || []).find(x => x.id === sid2);
     if (typeof SYNC !== 'undefined' && SYNC.active()) {
+      /* بنحطها محليًا على طول عشان تبان فورًا، والسيرفر بيكمّل في الخلفية */
+      const localItem = { id: 'hli_' + Date.now(), hlId: hid, userId: m.id, storyId: sid2, media: st2 ? st2.media : '', text: '', at: now() };
+      DB.hlItems = (DB.hlItems || []).filter(function (x) { return !(x.hlId === hid && x.storyId === sid2); });
+      DB.hlItems.push(localItem); save();
+      toast('اتضافت'); nav('#/profile'); render();
       SYNC.addStoryToHighlight(hid, sid2, st2 ? st2.media : '').then(function (r) {
         if (!r.ok) {
           const er = String(r.error || '');
+          DB.hlItems = (DB.hlItems || []).filter(function (x) { return x.id !== localItem.id; });
+          save();
           toast(/close_friends/.test(er) ? 'قصص المقربين مش بتنفع في الهايلايت' : (/story_not_cleared/.test(er) ? 'القصة لسه بتتفحص' : 'مش عارف أضيف: ' + er.slice(0, 70)));
           console.warn('hl-add', er);
-        } else { toast('اتضافت'); nav('#/profile'); }
-        return SYNC.pull(true);
-      }).then(function () { render(); });
+          try { render._keepScroll = true; render(); } catch (e) { }
+          return;
+        }
+        return SYNC.pull(true).then(function () { try { render._keepScroll = true; render(); } catch (e) { } });
+      });
     } else { toast('محتاج نت'); }
     return;
   }
@@ -4696,24 +4705,38 @@ document.addEventListener('submit', (e) => {
       }).then(function () { nav('#/profile'); render(); });
       return;
     }
+    const st3 = (DB.stories || []).find(x => x.id === sid) || (DB.myStoriesAll || []).find(x => x.id === sid);
+    const tmpId = 'hl_' + Date.now();
+    /* هايلايت مؤقت على الجهاز عشان يبان فورًا */
+    DB.highlights = DB.highlights || [];
+    DB.highlights.push({ id: tmpId, userId: m.id, title: t, cover: '', pos: (DB.highlights || []).length, at: now(), tmp: 1 });
+    DB.hlItems = (DB.hlItems || []).concat([{ id: 'hli_' + Date.now(), hlId: tmpId, userId: m.id, storyId: sid, media: st3 ? st3.media : '', text: '', at: now(), tmp: 1 }]);
+    save(); nav('#/profile'); render();
     SYNC.createHighlight(t).then(function (r) {
       if (!r.ok) {
         const er = String(r.error || '');
+        DB.highlights = (DB.highlights || []).filter(function (h) { return h.id !== tmpId; });
+        DB.hlItems = (DB.hlItems || []).filter(function (i) { return i.hlId !== tmpId; });
+        save();
         toast(/highlight_limit/.test(er) ? 'الحد الأقصى 10 هايلايتس' : 'مش عارف أعمل هايلايت: ' + er.slice(0, 70));
-        console.warn('hl-new', er); return null;
+        console.warn('hl-new', er);
+        try { render._keepScroll = true; render(); } catch (e) { }
+        return null;
       }
       const hid = r.row && r.row.id;
-      if (!hid) { toast('مش عارف أعمل هايلايت دلوقتي'); return null; }
-      const st3 = (DB.stories || []).find(x => x.id === sid) || (DB.myStoriesAll || []).find(x => x.id === sid);
+      if (!hid) return null;
+      (DB.highlights || []).forEach(function (h) { if (h.id === tmpId) h.id = hid; });
+      (DB.hlItems || []).forEach(function (i) { if (i.hlId === tmpId) i.hlId = hid; });
+      save();
       return SYNC.addStoryToHighlight(hid, sid, st3 ? st3.media : '', t).then(function (r2) {
         if (!r2.ok) {
           const e2 = String(r2.error || '');
           toast(/close_friends/.test(e2) ? 'قصص المقربين مش بتنفع في الهايلايت' : 'مش عارف أضيف القصة: ' + e2.slice(0, 70));
           console.warn('hl-new-item', e2); return null;
         }
-        toast('اتعمل الهايلايت'); return SYNC.pull(true);
+        return SYNC.pull(true).then(function () { try { render._keepScroll = true; render(); } catch (e) { } });
       });
-    }).then(function () { nav('#/profile'); render(); });
+    });
     return;
   }
   if (kind === 'hl-ren') {
