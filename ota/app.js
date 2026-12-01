@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.55'
+  version: '5.99.56'
 };
 
 const TYPES = {
@@ -6480,7 +6480,8 @@ function updCheck(force) {
       if (!j) return;
       const nat = nativeCode();
       const apk = j.apk || null, web = j.web || null;
-      if (apk && nat > 0 && +apk.code > nat) {
+      const inApp = !!(window.SouqNative && SouqNative.installApk);
+      if (apk && nat > 0 && +apk.code > nat && !inApp) {
         if (!UI.updApk || +UI.updApk.code !== +apk.code) {
           UI.updApk = apk; UI.updBusy = false;
           try { render._keepScroll = true; render(); } catch (e) { }
@@ -6518,10 +6519,10 @@ function hlMenuSheet() {
 function updSheet() {
   const a = UI.updApk; if (!a) return '';
   return '<div class="sheet-backdrop rp-bd" data-act="upd-later"></div><div class="tour rp" role="dialog">' +
-    '<h3>تحديث جديد</h3>' +
-    '<p class="muted-sm" style="margin:8px 0 14px">نسخة ' + esc(a.v || '') + ' جاهزة. نزّلها وثبّتها من هنا.</p>' +
-    '<button class="btn btn-primary btn-block" data-act="upd-go">' + (UI.updBusy ? 'بينزل…' : 'تنزيل وتثبيت') + '</button>' +
-    '<button class="btn btn-line btn-block" style="margin-top:8px" data-act="upd-later">بعدين</button></div>';
+    '<h3>تحديث</h3>' +
+    '<p class="muted-sm" style="margin:8px 0 14px">فيه نسخة أحدث من التطبيق. نزّلها وثبّتها.</p>' +
+    '<button class="btn btn-primary btn-block" data-act="upd-go">تحديث</button>' +
+    '<button class="btn btn-line btn-block" style="margin-top:8px" data-act="upd-later">إلغاء</button></div>';
 }
 try {
   const seen = localStorage.getItem('souq_web_v') || '';
