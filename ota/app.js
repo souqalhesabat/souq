@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.50'
+  version: '5.99.51'
 };
 
 const TYPES = {
@@ -177,6 +177,70 @@ function hydrateMedia() {
     }).catch(() => { });
   });
 }
+/* ---------- صورة مصغّرة للفيديو ---------- */
+/* مسار الفريم اللي السيرفر بيحفظه جنب الفيديو: <...>/public/<bucket>/<dir>/vf/<vid>_1.jpg */
+function frameOfVideo(url) {
+  try {
+    const m = String(url || '').match(/^(.*\/storage\/v1\/object\/public\/[a-z-]+\/)(.+)$/);
+    if (!m) return '';
+    const pre = m[1], rest = m[2], i = rest.lastIndexOf('/');
+    if (i < 0) return '';
+    const dir = rest.slice(0, i + 1), file = rest.slice(i + 1);
+    const vid = file.replace(/\.[a-z0-9]+$/i, '');
+    if (!vid) return '';
+    return pre + dir + 'vf/' + vid + '_1.jpg';
+  } catch (e) { return ''; }
+}
+function makeThumb(ref) {
+  return new Promise(function (resolve) {
+    try {
+      mediaURL(ref).then(function (url) {
+        if (!url) return resolve('');
+        const v = document.createElement('video');
+        v.muted = true; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
+        let done = false;
+        const fin = function (val) { if (done) return; done = true; try { v.removeAttribute('src'); } catch (e) { } resolve(val || ''); };
+        v.onloadeddata = function () {
+          try {
+            const w = v.videoWidth || 360, h = v.videoHeight || 640;
+            const sc = Math.min(1, 480 / Math.max(w, h));
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(h * sc));
+            c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+            fin(c.toDataURL('image/jpeg', 0.7));
+          } catch (e) { fin(''); }
+        };
+        v.onerror = function () { fin(''); };
+        v.src = url;
+        try { v.currentTime = 0.1; } catch (e) { }
+        setTimeout(function () { fin(''); }, 6000);
+      }).catch(function () { resolve(''); });
+    } catch (e) { resolve(''); }
+  });
+}
+function storyPic(s) {
+  if (!s) return '';
+  if (s.kind === 'video') {
+    const t = s.thumb || frameOfVideo(s.media);
+    return t ? '<img src="' + esc(t) + '" alt="" loading="lazy" data-fbvid="' + esc(s.media) + '">' : '<video muted playsinline preload="metadata" data-mid="' + esc(s.media) + '"></video>';
+  }
+  return s.media ? '<img src="' + esc(s.media) + '" alt="" loading="lazy">' : '';
+}
+function vidThumbHTML(ref) {
+  const t = frameOfVideo(ref);
+  if (t) return '<img class="st-img" src="' + esc(t) + '" alt="" loading="lazy" data-fbvid="' + esc(ref) + '"><span class="st-play">' + ICO.play + '</span>';
+  return '<video class="st-img" muted playsinline preload="metadata" data-mid="' + esc(ref) + '"></video>';
+}
+var _tbBusy = false;
+function thumbBackfill() {
+  if (_tbBusy) return; _tbBusy = true;
+  const list = (DB.stories || []).filter(s => s.kind === 'video' && !s.thumb && s.media && /^(idbv:|data:|blob:)/.test(s.media)).slice(0, 3);
+  let pr = Promise.resolve();
+  list.forEach(function (s) { pr = pr.then(function () { return makeThumb(s.media).then(function (t) { if (t) { s.thumb = t; save(); try { render._keepScroll = true; render(); } catch (e) { } } }); }); });
+  pr.then(function () { _tbBusy = false; }, function () { _tbBusy = false; });
+}
+setTimeout(thumbBackfill, 6000);
+
 function me() { const u = DB.session ? DB.users.find(x => x.id === DB.session) : null; return u && !u.banned ? u : null; }
 function normPhone(p) {
   let d = String(p || '').replace(/\D/g, '');
@@ -303,7 +367,7 @@ function viewHlPick(sid) {
       '<h2 class="h2">حطها في هايلايت</h2>' +
       (hls.length ? '<div class="card pad0">' + hls.map(h => '<div class="list-item" data-act="hl-add" data-id="' + h.id + '" data-sid="' + sid + '" role="button"><div class="grow"><div class="ttl">' + esc(h.title || '') + '</div></div></div>').join('') + '</div>' : '') +
       '<div class="set-h">هايلايت جديد</div>' +
-      '<form data-form="hl-new"><div class="card"><input name="t" maxlength="30" placeholder="اسم الهايلايت" required style="width:100%;background:none;border:0;color:inherit;font:inherit;font-size:15px;padding:6px 0"></div>' +
+      '<form data-form="hl-new"><div class="card"><input name="t" maxlength="30" placeholder="اكتب اسم يبان تحت الدايرة" required style="width:100%;background:none;border:0;color:inherit;font:inherit;font-size:15px;padding:6px 0"></div>' +
       '<input type="hidden" name="sid" value="' + esc(sid) + '">' +
       '<button class="btn btn-primary btn-block" style="margin-top:12px" type="submit">إنشاء</button></form>' +
       '<p class="muted-sm" style="margin-top:10px">الهايلايت بيبان زي البروفايل، عشان كده قصص المقربين مش بتنفع.</p></div>';
@@ -311,7 +375,7 @@ function viewHlPick(sid) {
   return '<div class="wrap" style="padding-top:16px"><a href="#/profile" class="backlink">' + ICO.back + ' حسابي</a>' +
     '<h2 class="h2">اختار قصة</h2>' +
     (st.length ? '<div class="hl-grid">' + st.map(s => '<button class="hl-cell" data-act="hl-sel" data-id="' + s.id + '">' +
-      (s.kind === 'video' ? '<video muted playsinline preload="metadata" data-mid="' + s.media + '"></video>' : (s.media ? '<img src="' + s.media + '" alt="">' : '<span>' + esc((s.text || '').slice(0, 40)) + '</span>')) +
+      (s.kind === 'text' ? '<span>' + esc((s.text || '').slice(0, 40)) + '</span>' : (storyPic(s) + (s.kind === 'video' ? '<span class="st-play">' + ICO.play + '</span>' : ''))) +
       '<i>' + timeAgo(s.createdAt) + '</i></button>').join('') + '</div>' : '<div class="card empty">مفيش قصص لسه.</div>') +
     '</div>';
 }
@@ -321,8 +385,13 @@ function viewHlOpen(hid) {
   const items = (DB.hlItems || []).filter(i => i.hlId === hid).sort((a, b) => (a.pos || 0) - (b.pos || 0));
   return '<div class="wrap" style="padding-top:16px"><a href="#/profile" class="backlink">' + ICO.back + ' رجوع</a>' +
     '<h2 class="h2">' + esc(h.title || '') + '</h2>' +
+    '<form data-form="hl-ren" data-id="' + hid + '" class="card" style="margin:10px 0 12px;padding:12px">' +
+      '<div class="muted-sm" style="margin-bottom:6px">الاسم اللي تحت الدايرة</div>' +
+      '<input name="t" maxlength="30" value="' + esc(h.title || '') + '" placeholder="اكتب اسم يبان تحت الدايرة" style="width:100%;background:none;border:0;color:inherit;font:inherit;font-size:15px;padding:4px 0">' +
+      '<button class="btn btn-line btn-block" type="submit" style="margin-top:10px">حفظ الاسم</button></form>' +
     (items.length ? '<div class="hl-grid">' + items.map(i => '<div class="hl-cell">' +
-      (i.media ? (/\.(mp4|mov|webm)$/i.test(i.media) ? '<video muted playsinline preload="metadata" src="' + i.media + '"></video>' : '<img src="' + i.media + '" alt="">') : '<span>' + esc((i.text || '').slice(0, 40)) + '</span>') +
+      (i.media ? (/\.(mp4|mov|webm)$/i.test(i.media) ? ((frameOfVideo(i.media) ? '<img src="' + esc(frameOfVideo(i.media)) + '" alt="" loading="lazy" data-fbvid="' + esc(i.media) + '">' : '<video muted playsinline preload="metadata" src="' + esc(i.media) + '"></video>') + '<span class="st-play">' + ICO.play + '</span>') : '<img src="' + esc(i.media) + '" alt="" loading="lazy">') : '<span>' + esc((i.text || '').slice(0, 40)) + '</span>') +
+      '<button class="hl-x" data-act="hl-del" data-id="' + i.id + '" aria-label="شيل من البروفايل">' + ICO.close + '</button>' +
       '<i>' + timeAgo(i.at) + '</i></div>').join('') + '</div>' : '<div class="card empty">الهايلايت فاضي.</div>') + '</div>';
 }
 function strikeLadder(n) {
@@ -1233,7 +1302,7 @@ function mediaBlock(p) {
   const cls = n === 1 ? 'm1' : n === 2 ? 'm2' : n === 3 ? 'm3' : 'm4';
   return '<div class="media ' + cls + '">' +
     ms.slice(0, 4).map((s, i) => {
-      if (isVidRef(s)) return '<div class="mi"><video controls playsinline preload="metadata" data-mid="' + s + '"></video></div>';
+      if (isVidRef(s)) { const pt = frameOfVideo(s); return '<div class="mi"><video controls playsinline preload="metadata" data-mid="' + s + '"' + (pt ? ' poster="' + esc(pt) + '"' : '') + '></video></div>'; }
       return '<a class="mi" href="#/post/' + p.id + '"><img src="' + s + '" loading="lazy" alt="">' +
         (i === 3 && n > 4 ? '<span class="more">+' + (n - 4) + '</span>' : '') + '</a>';
     }).join('') + '</div>';
@@ -1875,15 +1944,14 @@ function liveStories() { return (DB.stories || []).filter(s => now() - s.created
 function storiesOf(uid2) { return liveStories().filter(s => s.userId === uid2).sort((a, b) => a.createdAt - b.createdAt); }
 function storyUsers() {
   const m = me();
-  const ids = [...new Set(liveStories().map(s => s.userId))];
-  ids.sort((a, b) => (m && a === m.id ? -1 : m && b === m.id ? 1 : 0));
+  const ids = [...new Set(liveStories().map(s => s.userId))].filter(id => !m || id !== m.id);
   return ids;
 }
 function storyThumb(s) {
   if (!s) return '<span class="st-ph"></span>';
   if (s.kind === 'text') { const bg = STORY_BGS[s.bg] || STORY_BGS[0];
     return '<span class="st-ph" style="background:linear-gradient(135deg,' + bg[0] + ',' + bg[1] + ')"></span><span class="st-tx">' + esc((s.text || '').slice(0, 40)) + '</span>'; }
-  if (s.kind === 'video') return '<video class="st-img" muted playsinline preload="metadata" data-mid="' + s.media + '"></video>';
+  if (s.kind === 'video') { if (s.thumb) return '<img class="st-img" src="' + esc(s.thumb) + '" alt="" data-fbvid="' + esc(s.media) + '"><span class="st-play">' + ICO.play + '</span>'; return vidThumbHTML(s.media); }
   return s.media ? '<img class="st-img" src="' + s.media + '" alt="">' : '<span class="st-ph"></span>';
 }
 function storiesRow() {
@@ -1898,7 +1966,7 @@ function storiesRow() {
       '<span class="st-nm">قصتك</span></button>';
   }
   ids.forEach(id2 => { const u = user(id2), ss = storiesOf(id2), seen = storySeen(id2);
-    out += '<button class="st-card' + (seen ? ' seen' : '') + '" data-act="story-open" data-id="' + id2 + '">' + storyThumb(ss[0]) + '<span class="st-shade"></span>' +
+    out += '<button class="st-card' + (seen ? ' seen' : '') + '" data-act="story-open" data-id="' + id2 + '">' + storyThumb(ss[ss.length - 1]) + '<span class="st-shade"></span>' +
       '<span class="st-av"><span class="s-av ring' + (seen ? ' seen' : '') + '">' + avatar(u) + '</span></span>' +
       '<span class="st-nm">' + esc(u.name.split(' ')[0]) + '</span></button>'; });
   return out + '</div>';
@@ -1911,6 +1979,7 @@ function addStory(data) {
     music: music ? { id: music.id, title: music.title, artist: music.artist, src: music.src } : null,
     likes: [], createdAt: now() });
   UI.storyMusic = null; UI.musicPick = false; UI.musicQ = '';
+  if (data.kind === 'video') { const s0 = DB.stories[DB.stories.length - 1]; makeThumb(s0.media).then(function (t) { if (t) { s0.thumb = t; save(); try { render._keepScroll = true; render(); } catch (e) { } } }); }
   save(); UI.storySheet = false; toast('اتنشرت قصتك ✅ — بتفضل ٢٤ ساعة'); render();
 }
 function musicRows() {
@@ -2435,14 +2504,10 @@ function viewProfile(id, list) {
     : pAvatar;
   const myHls = ((DB.highlights || []).filter(h => h.userId === u.id)).sort((x, y) => (x.pos || 0) - (y.pos || 0));
   const hlBtn = h => '<button class="hl" data-act="hl-open" data-id="' + h.id + '"><span class="hl-c">' + (h.cover ? '<img src="' + h.cover + '" alt="">' : '<small>' + esc((h.title || '').slice(0, 8)) + '</small>') + '</span><span>' + esc(h.title || '') + '</span></button>';
-  const hl = (isMe || hasStories || myHls.length) ? '<div class="p-hl">' +
+  const hl = (isMe || myHls.length) ? '<div class="p-hl">' +
     myHls.map(hlBtn).join('') +
     (isMe ? '<button class="hl" data-act="hl-pick"><span class="hl-c add">' + ICO.plus + '</span><span>إضافة</span></button>' : '') +
-    uStories.map((s, i) => { const bg = STORY_BGS[s.bg] || STORY_BGS[0];
-      return '<button class="hl" data-act="story-open" data-id="' + u.id + '" data-idx="' + i + '">' +
-        '<span class="hl-c" style="background:linear-gradient(135deg,' + bg[0] + ',' + bg[1] + ')">' +
-          (s.kind === 'text' ? '<small>' + esc((s.text || '').slice(0, 10)) + '</small>' : (s.kind === 'video' ? '<video muted playsinline preload="metadata" data-mid="' + s.media + '"></video>' : (s.media ? '<img src="' + s.media + '" alt="">' : ''))) + '</span>' +
-        '<span>' + timeAgo(s.createdAt) + '</span></button>'; }).join('') + '</div>' : '';
+    '</div>' : '';
   const admBox = (m && isAdmin() && !isMe) ? '<div class="card" style="margin:10px 14px"><b>تحكم الإدارة</b>' + admUserActs(u) + '</div>' : '';
   const btns = admBox + (isMe
     ? '<div class="p-btns"><a class="btn btn-line" href="#/settings">تعديل الملف الشخصي</a><button class="btn btn-line" data-act="copy-profile" data-id="' + u.id + '">' + ICO.share + ' مشاركة</button><a class="btn btn-line p-ico" href="#/saved" aria-label="المحفوظات">' + ICO.bookmark + '</a></div>'
@@ -2946,7 +3011,7 @@ function gridCell(p) {
   const vid = (p.media || []).some(isVidRef);
   return '<button class="pcell" data-act="pview" data-id="' + p.id + '">' +
     (first ? (isVidRef(first)
-        ? '<video muted playsinline preload="metadata" data-mid="' + first + '"></video>'
+        ? ((frameOfVideo(first) ? '<img src="' + esc(frameOfVideo(first)) + '" alt="" loading="lazy" data-fbvid="' + esc(first) + '">' : '<video muted playsinline preload="metadata" data-mid="' + first + '"></video>'))
         : '<img src="' + first + '" alt="" loading="lazy">')
       : '<span class="ptxt">' + esc(((p.title ? p.title + ' — ' : '') + (p.body || '')).slice(0, 90)) + '</span>') +
     (vid ? '<span class="vtype">' + ICO.reel + '</span>' : '') +
@@ -4187,6 +4252,19 @@ document.addEventListener('click', async (e) => {
     } else { toast('محتاج نت'); }
     return;
   }
+  if (act === 'hl-del') {
+    const it0 = (DB.hlItems || []).find(x => x.id === id);
+    if (!it0) return;
+    DB.hlItems = (DB.hlItems || []).filter(x => x.id !== id); save();
+    render._keepScroll = true; render();
+    if (typeof SYNC !== 'undefined' && SYNC.active() && SYNC.removeHighlightItem) {
+      SYNC.removeHighlightItem(id).then(function (r) {
+        if (!r.ok) toast('مش عارف أشيلها من السيرفر دلوقتي');
+        return SYNC.pull(true);
+      }).then(function () { render._keepScroll = true; render(); });
+    }
+    return;
+  }
   if (act === 'pin-post') {
     const p = DB.posts.find(x => x.id === id); if (!p || !m || p.authorId !== m.id) return;
     UI.menuFor = null;
@@ -4487,6 +4565,21 @@ document.addEventListener('submit', (e) => {
         toast('اتعمل الهايلايت'); return SYNC.pull(true);
       });
     }).then(function () { nav('#/profile'); render(); });
+    return;
+  }
+  if (kind === 'hl-ren') {
+    const hid = f.dataset.id, t = String(d.t || '').trim().slice(0, 30);
+    if (!t) return;
+    if (modCheck(t) === 'severe') { violation('insult', 'الاسم', t); return; }
+    const h0 = (DB.highlights || []).find(x => x.id === hid);
+    if (!h0) return;
+    h0.title = t; save();
+    if (typeof SYNC !== 'undefined' && SYNC.active() && SYNC.renameHighlight) {
+      SYNC.renameHighlight(hid, t).then(function (r) {
+        if (!r.ok) toast('مش عارف أحفظ الاسم دلوقتي');
+        return SYNC.pull(true);
+      }).then(function () { render._keepScroll = true; render(); });
+    } else { render._keepScroll = true; render(); }
     return;
   }
   if (kind === 'comment') {

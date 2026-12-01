@@ -690,6 +690,14 @@ const SYNC = (function () {
     const r = await SB.rpc('add_story_to_highlight', { p_highlight: hid, p_story: sid });
     return { ok: r.ok, error: r.error || '' };
   }
+  async function renameHighlight(hid, title) {
+    const r = await SB.update('profile_highlights', 'id=eq.' + hid, { title: String(title || '').slice(0, 30) });
+    return { ok: r.ok, error: r.error || '' };
+  }
+  async function removeHighlightItem(id) {
+    const r = await SB.del('highlight_items', 'id=eq.' + id);
+    return { ok: r.ok, error: r.error || '' };
+  }
   async function pinPost(id, on) {
     const r = await SB.rpc('pin_post', { p_post: id, p_pin: !!on });
     return { ok: r.ok, error: r.error || '' };
@@ -873,13 +881,24 @@ const SYNC = (function () {
     window.addEventListener('online', () => { tick(); sched(); });
     if (active()) { rtStart(); pull(true).then(() => { st.myLikes = st.myLikes || new Set(); try { render._keepScroll = true; render(); } catch (e) { } }); }
   }
-  return { markRead, pullUsers, adminSetAdmin, adminSetConfig, adminExport, loadConfig, adminDeletePost, adminDeleteComment, friendSend, friendResolve, adminBan, adminDeleteUser, adminSetFlag, adminBroadcast, pullFlags, adminFindUser, adminSetVerified, sendEmailCode, verifyEmailCode, resetPasswordWithCode, checkText, uploadAudio, sampleFrames, uploadVideoFrames, searchUsers, groupSettings, addGroupMembers, groupJoinRequests, groupResolveRequest, groupJoin, groupMyJoinState, groupInvite, groupInviteRegen, groupInvitePreview, groupJoinLink, reviewQueue, resolvePost, createHighlight, addStoryToHighlight, pinPost, reportViolation, purgeDemo, signDB, freshCode, verifyPass, changePassword, recover, fmtCode, dbg: () => st, setRequestState, pullChats, enabled, active, isRemote, register, login, logout, pull, sched, start, pseudo, pushAll, ensureUrl };
+  return { markRead, pullUsers, adminSetAdmin, adminSetConfig, adminExport, loadConfig, adminDeletePost, adminDeleteComment, friendSend, friendResolve, adminBan, adminDeleteUser, adminSetFlag, adminBroadcast, pullFlags, adminFindUser, adminSetVerified, sendEmailCode, verifyEmailCode, resetPasswordWithCode, checkText, uploadAudio, sampleFrames, uploadVideoFrames, searchUsers, groupSettings, addGroupMembers, groupJoinRequests, groupResolveRequest, groupJoin, groupMyJoinState, groupInvite, groupInviteRegen, groupInvitePreview, groupJoinLink, reviewQueue, resolvePost, createHighlight, addStoryToHighlight, renameHighlight, removeHighlightItem, pinPost, reportViolation, purgeDemo, signDB, freshCode, verifyPass, changePassword, recover, fmtCode, dbg: () => st, setRequestState, pullChats, enabled, active, isRemote, register, login, logout, pull, sched, start, pseudo, pushAll, ensureUrl };
 })();
 SYNC.start();
 setInterval(function () { try { if (SYNC.active() && !document.hidden) SYNC.signDB().then(function (ch) { if (ch) { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { } } }); } catch (e) { } }, 240000);
 /* صورة سيرفر اتمسحت (فحص الميديا) بدل الأيقونة المكسورة */
 document.addEventListener('error', function (e) {
   const t = e.target; if (!t || t.tagName !== 'IMG' || t.dataset.gone || !/\/storage\/v1\/object\/(public|sign)\//.test(String(t.src))) return;
+  if (t.dataset.fbvid) {
+    /* الفريم المصغّر مش موجود: نرجع للفيديو نفسه بدل علامة المحتوى المحذوف */
+    try {
+      const v = document.createElement('video');
+      v.className = t.className || ''; v.muted = true; v.playsInline = true; v.preload = 'metadata';
+      v.setAttribute('data-mid', t.dataset.fbvid);
+      if (t.parentNode) t.parentNode.replaceChild(v, t);
+      try { hydrateMedia(); } catch (e2) { }
+      return;
+    } catch (e2) { }
+  }
   t.dataset.gone = '1';
   t.src = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="100%" height="100%" fill="#0e1218"/><text x="50%" y="50%" fill="#6b7686" font-size="20" text-anchor="middle" font-family="sans-serif">محتوى محذوف</text></svg>');
 }, true);
