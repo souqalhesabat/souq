@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.62'
+  version: '5.99.63'
 };
 
 const TYPES = {
@@ -411,6 +411,51 @@ function viewHlPick(sid) {
       (s.kind === 'text' ? '<span>' + esc((s.text || '').slice(0, 40)) + '</span>' : (storyPic(s) + (s.kind === 'video' ? '<span class="st-play">' + ICO.play + '</span>' : ''))) +
       '<i>' + timeAgo(s.createdAt) + '</i></button>').join('') + '</div>' : '<div class="card empty">مفيش قصص لسه.</div>') +
     '</div>';
+}
+function hlItemsOf(hid) { return (DB.hlItems || []).filter(function (i) { return i.hlId === hid; }).sort(function (a, b) { return (a.pos || 0) - (b.pos || 0) || (a.at || 0) - (b.at || 0); }); }
+function hlMediaOf(i) {
+  if (!i) return '';
+  if (/^https?:\/\//.test(String(i.media || ''))) return i.media;
+  const stx = (DB.stories || []).concat(DB.myStoriesAll || []).find(function (x) { return x.id === i.storyId; });
+  return stx && /^https?:\/\//.test(String(stx.media || '')) ? stx.media : '';
+}
+function hlIsVid(i, med) {
+  const stx = i ? (DB.stories || []).concat(DB.myStoriesAll || []).find(function (x) { return x.id === i.storyId; }) : null;
+  return !!med && (/\.(mp4|mov|webm)(\?|$)/i.test(med) || (stx && stx.kind === 'video'));
+}
+function hlStopMedia() {
+  try { const v = document.getElementById('hlv-video'); if (v) { v.pause(); v.removeAttribute('src'); try { v.load(); } catch (e) { } } } catch (e) { }
+  try { const a = document.getElementById('hlv-audio'); if (a) { a.pause(); a.removeAttribute('src'); try { a.load(); } catch (e) { } } } catch (e) { }
+}
+function hlStep(dir) {
+  const st = UI.hlView; if (!st) return;
+  const its = hlItemsOf(st.hid);
+  const nx = st.i + dir;
+  if (nx < 0) { st.i = 0; render(); return; }
+  if (nx >= its.length) { hlStopMedia(); UI.hlView = null; render(); return; }
+  hlStopMedia(); st.i = nx; render();
+}
+function hlViewer() {
+  const st = UI.hlView; if (!st) return '';
+  const h = (DB.highlights || []).find(function (x) { return x.id === st.hid; });
+  const its = hlItemsOf(st.hid);
+  if (!h || !its.length) { UI.hlView = null; return ''; }
+  if (st.i >= its.length) st.i = its.length - 1;
+  const it = its[st.i], med = hlMediaOf(it), vid = hlIsVid(it, med);
+  const body = med
+    ? (vid ? '<video id="hlv-video" muted playsinline autoplay preload="auto" data-mid="' + esc(med) + '" style="width:100%;height:100%;object-fit:contain;background:#000"></video>'
+      : '<img src="' + esc(med) + '" alt="" style="width:100%;height:100%;object-fit:contain;background:#000">')
+    : '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#cfd6e2;padding:24px;text-align:center">' + esc(it.text || 'القصة دي مش متاحة') + '</div>';
+  return '<div class="sview">' +
+    '<div class="sv-media">' + body + '</div>' +
+    '<div class="sv-top"><div class="sv-bars">' + its.map(function (x, k) {
+      return '<span class="sv-bar"><i class="' + (k < st.i ? 'done' : k === st.i ? 'on' : '') + '"></i></span>';
+    }).join('') + '</div>' +
+    '<div class="sv-head"><span class="sv-nm">' + esc(h.title || '') + '</span><span class="sv-tm">' + timeAgo(it.at) + '</span><span class="spacer"></span>' +
+    '<button class="sv-x" data-act="hl-open" data-id="' + h.id + '" aria-label="خيارات">' + ICO.more + '</button>' +
+    '<button class="sv-x" data-act="hl-vclose" aria-label="قفل">' + ICO.close + '</button></div></div>' +
+    '<div class="sv-zone zr" data-act="hl-vnext"></div><div class="sv-zone zl" data-act="hl-vprev"></div>' +
+  '</div>';
 }
 function viewHlOpen(hid) {
   const h = (DB.highlights || []).find(x => x.id === hid);
@@ -810,7 +855,7 @@ function render() {
       }
     });
   } catch (e) { }
-  document.getElementById('app').innerHTML = '<div id="offbar" class="offbar" hidden>مفيش اتصال بالإنترنت</div>' + topbar() + body + (footerOk() ? footer() : '') + commentsSheet() + shareSheet() + contactSheet() + storySheet() + storyViewer() + lightbox() + tourSheet() + permsAskSheet() + reportSheet() + rateSheet() + callOverlay() + grpSheets() + '<div id="stkSheet">' + stickerSheet() + '</div>' + msgMenuSheet() + mediaEditor() + updSheet() + hlMenuSheet() + stMenuSheet(); refreshPerms(); try { injectListSearch(); } catch (e) { } try { syncOv(); } catch (e) { } try { syncTabBadge(); } catch (e) { } if (UI.editPost) { try { paintPreviews(); } catch (e) { } }
+  document.getElementById('app').innerHTML = '<div id="offbar" class="offbar" hidden>مفيش اتصال بالإنترنت</div>' + topbar() + body + (footerOk() ? footer() : '') + commentsSheet() + shareSheet() + contactSheet() + storySheet() + storyViewer() + lightbox() + tourSheet() + permsAskSheet() + reportSheet() + rateSheet() + callOverlay() + grpSheets() + '<div id="stkSheet">' + stickerSheet() + '</div>' + msgMenuSheet() + mediaEditor() + updSheet() + hlMenuSheet() + stMenuSheet() + hlViewer(); refreshPerms(); try { injectListSearch(); } catch (e) { } try { syncOv(); } catch (e) { } try { syncTabBadge(); } catch (e) { } if (UI.editPost) { try { paintPreviews(); } catch (e) { } }
   document.getElementById('tabbar').hidden = ((r.name === 'chat' || r.name === 'group') && !!document.querySelector('.chatpg'));
   document.body.classList.toggle('inprof', (r.name === 'profile' || r.name === 'u') && !!document.querySelector('.pf'));
   document.body.classList.remove('tb-hide');
@@ -2056,7 +2101,7 @@ function stopStoryMedia() {
   try { const a = document.getElementById('sv-audio'); if (a) { a.pause(); a.removeAttribute('src'); try { a.load(); } catch (e) { } } } catch (e) { }
   try { const v = document.getElementById('sv-video'); if (v) { v.pause(); v.removeAttribute('src'); try { v.load(); } catch (e) { } } } catch (e) { }
 }
-document.addEventListener('visibilitychange', function () { if (document.hidden) stopStoryMedia(); });
+document.addEventListener('visibilitychange', function () { if (document.hidden) { stopStoryMedia(); try { hlStopMedia(); } catch (e) { } } });
 window.addEventListener('pagehide', function () { stopStoryMedia(); });
 function storyViewer() {
   if (!UI.storyUser) return '';
@@ -2554,18 +2599,21 @@ function viewProfile(id, list) {
     : pAvatar;
   const myHls = ((DB.highlights || []).filter(h => h.userId === u.id)).sort((x, y) => (x.pos || 0) - (y.pos || 0));
   const hlBtn = h => {
-    const it0 = (DB.hlItems || []).filter(i => i.hlId === h.id)[0];
-    const mv = it0 && it0.media ? it0.media : '';
-    const isVidM = /\.(mp4|mov|webm)$/i.test(mv);
-    const cv = h.cover || (mv ? (isVidM ? (frameOfVideo(mv) || mv) : mv) : '');
+    const its = (DB.hlItems || []).filter(i => i.hlId === h.id);
+    const it0 = its[0];
+    const stx = it0 ? (DB.stories || []).concat(DB.myStoriesAll || []).find(function (x) { return x.id === it0.storyId; }) : null;
+    let mv = it0 && /^https?:\/\//.test(String(it0.media || '')) ? it0.media : (stx && /^https?:\/\//.test(String(stx.media || '')) ? stx.media : '');
+    const isVidM = !!mv && (/\.(mp4|mov|webm)(\?|$)/i.test(mv) || (stx && stx.kind === 'video'));
+    const cv = h.cover || (isVidM ? (frameOfVideo(mv) || _vtCache[mv] || '') : mv);
     const own = isMe && h.userId === u.id;
-    return '<button class="hl" data-act="hl-open" data-id="' + h.id + '"' + (own ? ' data-own="1"' : '') + '><span class="hl-c">' +
-      (cv ? '<img src="' + esc(cv) + '" alt="" loading="lazy"' + (isVidM ? ' data-fbvid="' + esc(mv) + '"' : '') + '>' : '<small>' + esc((h.title || '').slice(0, 8)) + '</small>') +
+    const inner = cv ? '<img src="' + esc(cv) + '" alt="" loading="lazy"' + (isVidM ? ' data-fbvid="' + esc(mv) + '"' : '') + '>'
+      : (isVidM ? '<video muted playsinline preload="metadata" data-mid="' + esc(mv) + '"></video>' : '<small>' + esc((h.title || '').slice(0, 8)) + '</small>');
+    return '<button class="hl" data-act="hl-view" data-id="' + h.id + '"' + (own ? ' data-own="1"' : '') + '><span class="hl-c">' + inner +
       '</span><span>' + esc(h.title || '') + '</span></button>';
   };
   const hl = (isMe || myHls.length) ? '<div class="p-hl">' +
+    (isMe ? '<button class="hl" data-act="hl-pick"><span class="hl-c add">' + ICO.plus + '</span><span>جديد</span></button>' : '') +
     myHls.map(hlBtn).join('') +
-    (isMe ? '<button class="hl" data-act="hl-pick"><span class="hl-c add">' + ICO.plus + '</span><span>إضافة</span></button>' : '') +
     '</div>' : '';
   const admBox = (m && isAdmin() && !isMe) ? '<div class="card" style="margin:10px 14px"><b>تحكم الإدارة</b>' + admUserActs(u) + '</div>' : '';
   const btns = admBox + (isMe
@@ -4347,6 +4395,15 @@ document.addEventListener('click', async (e) => {
   }
   if (act === 'hl-pick') { nav('#/hl-pick'); return; }
   if (act === 'hl-sel') { nav('#/hl-pick/' + id); return; }
+  if (act === 'hl-view') {
+    if (_lpFire) { _lpFire = false; return; }
+    UI.hlView = { hid: id, i: 0 };
+    try { stopStoryMedia(); } catch (e) { }
+    render(); return;
+  }
+  if (act === 'hl-vnext') { hlStep(1); return; }
+  if (act === 'hl-vprev') { hlStep(-1); return; }
+  if (act === 'hl-vclose') { hlStopMedia(); UI.hlView = null; render(); return; }
   if (act === 'hl-open') { if (_lpFire) { _lpFire = false; return; } nav('#/hl-open/' + id); return; }
   if (act === 'hl-add') {
     const hid = id, sid2 = el.dataset.sid;
@@ -6648,7 +6705,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 /* ---------------- زرار الرجوع / إيماءة الرجوع ---------------- */
 var _ovPushed = false, _ovIgnore = 0;
 function ovOpen() {
-  return !!(UI.sheetFor || UI.shareFor || UI.contactFor || UI.reportFor || UI.storySheet || UI.storyUser || UI.lb || UI.rateFor || UI.msgMenu || UI.stk || UI.media || UI.grpNew || UI.grpEdit || UI.grpReqs || UI.qmenu || UI.grpMsg || UI.menuFor || UI.svMenu || UI.svViews || UI.svAsk || UI.svHide || UI.musicPick || UI.reportFor || (typeof SED !== 'undefined' && SED) || UI.updApk || UI.hlMenu || UI.stMenu || UI.permsAsk || UI.chatMenu || UI.chatInfo || UI.grpMenu || UI.grpInfo || UI.callIn || UI.callOut);
+  return !!(UI.sheetFor || UI.shareFor || UI.contactFor || UI.reportFor || UI.storySheet || UI.storyUser || UI.lb || UI.rateFor || UI.msgMenu || UI.stk || UI.media || UI.grpNew || UI.grpEdit || UI.grpReqs || UI.qmenu || UI.grpMsg || UI.menuFor || UI.svMenu || UI.svViews || UI.svAsk || UI.svHide || UI.musicPick || UI.reportFor || (typeof SED !== 'undefined' && SED) || UI.updApk || UI.hlMenu || UI.stMenu || UI.hlView || UI.permsAsk || UI.chatMenu || UI.chatInfo || UI.grpMenu || UI.grpInfo || UI.callIn || UI.callOut);
 }
 function ovClose() {
   if (typeof SED !== 'undefined' && SED) { if (document.getElementById('seSheet')) { try { closeStudioSheet(); } catch (e) { } return; } studioClose(); }
@@ -6658,7 +6715,7 @@ function ovClose() {
   UI.storySheet = false; UI.musicPick = false;
   if (UI.callIn || UI.callOut) { try { RING.stop(); } catch (e) { } UI.callIn = null; UI.callOut = null; }
   UI.chatMenu = null; UI.chatInfo = null; UI.grpMenu = null; UI.grpInfo = null;
-  UI.updApk = null; UI.updBusy = false; UI.updForce = false; UI.hlMenu = null; UI.stMenu = 0;
+  UI.updApk = null; UI.updBusy = false; UI.updForce = false; UI.hlMenu = null; UI.stMenu = 0; UI.hlView = null;
   if (UI.storyUser) { UI.storyUser = null; clearTimeout(window._svt); }
   render._keepScroll = true; render();
 }
