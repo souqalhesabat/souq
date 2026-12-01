@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.49'
+  version: '5.99.50'
 };
 
 const TYPES = {
@@ -456,12 +456,39 @@ function notify(toId, kind, postId) {
   const m = me(); if (!m || !toId || toId === m.id) return;
   if (!DB.users.some(u => u.id === toId)) return;
   if (isU2(toId)) return; /* الإشعارات للحسابات الحقيقية بيعملها السيرفر */
+  if (MSG_KINDS.indexOf(String(kind)) >= 0) return; /* الرسايل بتظهر على تاب الدردشات مش في الجرس */
   DB.notifs = DB.notifs || [];
   DB.notifs.push({ id: uid('n'), to: toId, from: m.id, kind: kind, postId: postId || '', at: now(), read: false });
   if (DB.notifs.length > 400) DB.notifs = DB.notifs.slice(-400);
 }
-function notifsOf(uid2) { return (DB.notifs || []).filter(n => n.to === uid2).sort((a, b) => b.at - a.at); }
-function unreadNotifs(uid2) { return (DB.notifs || []).filter(n => n.to === uid2 && !n.read).length; }
+/* إشعارات الرسايل مش بتظهر في الجرس — بتظهر على تاب الدردشات */
+const MSG_KINDS = ['message', 'msg', 'chat-msg'];
+function isMsgNotif(n) { return !!n && MSG_KINDS.indexOf(String(n.kind)) >= 0; }
+function notifsOf(uid2) { return (DB.notifs || []).filter(n => n.to === uid2 && !isMsgNotif(n)).sort((a, b) => b.at - a.at); }
+function unreadNotifs(uid2) { return notifsOf(uid2).filter(n => !n.read).length; }
+/* رقم نسخة الأبك (native) لو متاح، ونسخة الويب اللي شغالة */
+function nativeCode() {
+  try { if (window.SouqNative && typeof SouqNative.verCode === 'function') { const v = +SouqNative.verCode(); if (v > 0) return v; } } catch (e) { }
+  return 0;
+}
+function verLine() { const nc = nativeCode(); return nc ? (APP.version + ' / ' + nc) : APP.version; }
+function chatUnreadTotal() {
+  const m = me(); if (!m) return 0;
+  let n = 0;
+  try { myChats().forEach(function (c) { if (c.status === 'request' && c.b === m.id) return; if (c.status === 'declined') return; n += chatUnread(c, m); }); } catch (e) { }
+  return n;
+}
+function syncTabBadge() {
+  try {
+    const el = document.querySelector('#tabbar a[data-tab="chats"]');
+    if (!el) return;
+    const n = chatUnreadTotal();
+    let b = el.querySelector('i.bdg');
+    if (!n) { if (b) b.parentNode.removeChild(b); return; }
+    if (!b) { b = document.createElement('i'); b.className = 'bdg'; el.appendChild(b); }
+    b.textContent = n > 9 ? '9+' : String(n);
+  } catch (e) { }
+}
 function isSaved(pid) { const m = me(); return !!(m && (DB.saves || []).some(s => s.postId === pid && s.userId === m.id)); }
 function savedPosts(uid2) {
   const ids = (DB.saves || []).filter(s => s.userId === uid2).sort((a, b) => b.at - a.at).map(s => s.postId);
@@ -673,7 +700,7 @@ function render() {
       }
     });
   } catch (e) { }
-  document.getElementById('app').innerHTML = '<div id="offbar" class="offbar" hidden>مفيش اتصال بالإنترنت</div>' + topbar() + body + (footerOk() ? footer() : '') + commentsSheet() + shareSheet() + contactSheet() + storySheet() + storyViewer() + lightbox() + tourSheet() + permsAskSheet() + reportSheet() + rateSheet() + callOverlay() + grpSheets() + '<div id="stkSheet">' + stickerSheet() + '</div>' + msgMenuSheet() + mediaEditor(); refreshPerms(); try { injectListSearch(); } catch (e) { } try { syncOv(); } catch (e) { } if (UI.editPost) { try { paintPreviews(); } catch (e) { } }
+  document.getElementById('app').innerHTML = '<div id="offbar" class="offbar" hidden>مفيش اتصال بالإنترنت</div>' + topbar() + body + (footerOk() ? footer() : '') + commentsSheet() + shareSheet() + contactSheet() + storySheet() + storyViewer() + lightbox() + tourSheet() + permsAskSheet() + reportSheet() + rateSheet() + callOverlay() + grpSheets() + '<div id="stkSheet">' + stickerSheet() + '</div>' + msgMenuSheet() + mediaEditor(); refreshPerms(); try { injectListSearch(); } catch (e) { } try { syncOv(); } catch (e) { } try { syncTabBadge(); } catch (e) { } if (UI.editPost) { try { paintPreviews(); } catch (e) { } }
   document.getElementById('tabbar').hidden = ((r.name === 'chat' || r.name === 'group') && !!document.querySelector('.chatpg'));
   document.body.classList.toggle('inprof', (r.name === 'profile' || r.name === 'u') && !!document.querySelector('.pf'));
   document.body.classList.remove('tb-hide');
@@ -756,7 +783,7 @@ function footer() {
   ];
   return '<div class="wrap"><div class="footer">' +
     '<div class="social">' + links.map(l => '<a href="' + l[0] + '" target="_blank" rel="noopener">' + l[1] + '</a>').join('<span>·</span>') + '</div>' +
-    '<span class="ver">النسخة ' + APP.version + '</span>' +
+    '<span class="ver">النسخة ' + verLine() + '</span>' +
     '</div></div>';
 }
 
@@ -2991,7 +3018,7 @@ function viewSettings(sub) {
       setAct('logout', 'تسجيل خروج', esc(m.name)) +
       (m.owner ? '' : setAct('delete-account', UI.delConfirm ? 'اضغط تاني للتأكيد: هيتمسح حسابك وكل بوستاتك' : 'حذف الحساب', 'بيمسح بياناتك من الجهاز ومش بيرجع', true)) +
     '</div>' +
-    '<p class="muted-sm" style="text-align:center;margin-top:14px">النسخة ' + APP.version + '</p>' +
+    '<p class="muted-sm" style="text-align:center;margin-top:14px">النسخة ' + verLine() + '</p>' +
     '<div class="credit-line">إدارة وتطوير أدهم حمدي</div>' +
     '</div>';
 }
@@ -3179,7 +3206,7 @@ function viewAbout() {
       '<span class="mark" style="width:64px;height:64px;border-radius:20px;display:inline-grid;place-items:center;background:var(--grad);color:#fff"><span style="width:32px;height:32px;display:block">' + logoMark() + '</span></span>' +
       '<div style="font-size:17px;font-weight:800;margin-top:12px">' + esc(APP.name) + '</div>' +
       '<div class="sub" style="margin-top:4px">سوق حسابات تيك توك</div>' +
-      '<div class="muted-sm" style="margin-top:10px">النسخة ' + APP.version + '</div>' +
+      '<div class="muted-sm" style="margin-top:10px">النسخة ' + verLine() + '</div>' +
     '</div>' +
     '<div class="card pad0" style="margin-top:12px">' +
       setRow(wa(APP.supportPhone, 'أهلًا، محتاج مساعدة في تطبيق سوق الحسابات'), 'الدعم', 'على واتساب') +
