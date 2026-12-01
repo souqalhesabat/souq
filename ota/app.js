@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.54'
+  version: '5.99.55'
 };
 
 const TYPES = {
@@ -35,7 +35,7 @@ const SAFETY = [
 /* ---------------- storage ---------------- */
 const KEY = 'souq_v2';
 let DB = null;
-const UI = { mf: { platform: '', country: '', sort: 'new', verified: false, min: '', max: '', lvl: '', open: false }, reportFor: null, revealed: {}, tour: null, tab: 'all', q: '', sheetFor: null, adminTab: 'pending', authTab: 'phone', composeType: 'general', chatId: null, installSeen: false, composeMedia: [], menuFor: null, composeZone: 'market', profileTab: 'market', socialTab: 'posts', expQ: '', shareFor: null, shareQ: '', otp: { email: '', step: '', ok: false, purpose: 'signup', busy: false, pass: '' }, admQ: '', admRes: null, admBusy: false, stickerTray: false, voiceChat: null, replyTo: null, storyUser: null, storyIdx: 0, storySheet: false, musicPick: false, musicQ: '', storyMusic: null };
+const UI = { mf: { platform: '', country: '', sort: 'new', verified: false, min: '', max: '', lvl: '', open: false }, reportFor: null, revealed: {}, tour: null, tab: 'all', q: '', sheetFor: null, adminTab: 'pending', authTab: 'phone', composeType: 'general', chatId: null, installSeen: false, composeMedia: [], menuFor: null, composeZone: 'market', profileTab: 'market', socialTab: 'posts', expQ: '', shareFor: null, shareQ: '', otp: { email: '', step: '', ok: false, purpose: 'signup', busy: false, pass: '' }, admQ: '', admRes: null, admBusy: false, stickerTray: false, voiceChat: null, replyTo: null, storyUser: null, storyIdx: 0, storySheet: false, stMenu: 0, musicPick: false, musicQ: '', storyMusic: null };
 let deferredPrompt = null;
 
 function isU2(id) { return /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(String(id || '')); }
@@ -769,7 +769,7 @@ function render() {
       }
     });
   } catch (e) { }
-  document.getElementById('app').innerHTML = '<div id="offbar" class="offbar" hidden>مفيش اتصال بالإنترنت</div>' + topbar() + body + (footerOk() ? footer() : '') + commentsSheet() + shareSheet() + contactSheet() + storySheet() + storyViewer() + lightbox() + tourSheet() + permsAskSheet() + reportSheet() + rateSheet() + callOverlay() + grpSheets() + '<div id="stkSheet">' + stickerSheet() + '</div>' + msgMenuSheet() + mediaEditor() + updSheet() + hlMenuSheet(); refreshPerms(); try { injectListSearch(); } catch (e) { } try { syncOv(); } catch (e) { } try { syncTabBadge(); } catch (e) { } if (UI.editPost) { try { paintPreviews(); } catch (e) { } }
+  document.getElementById('app').innerHTML = '<div id="offbar" class="offbar" hidden>مفيش اتصال بالإنترنت</div>' + topbar() + body + (footerOk() ? footer() : '') + commentsSheet() + shareSheet() + contactSheet() + storySheet() + storyViewer() + lightbox() + tourSheet() + permsAskSheet() + reportSheet() + rateSheet() + callOverlay() + grpSheets() + '<div id="stkSheet">' + stickerSheet() + '</div>' + msgMenuSheet() + mediaEditor() + updSheet() + hlMenuSheet() + stMenuSheet(); refreshPerms(); try { injectListSearch(); } catch (e) { } try { syncOv(); } catch (e) { } try { syncTabBadge(); } catch (e) { } if (UI.editPost) { try { paintPreviews(); } catch (e) { } }
   document.getElementById('tabbar').hidden = ((r.name === 'chat' || r.name === 'group') && !!document.querySelector('.chatpg'));
   document.body.classList.toggle('inprof', (r.name === 'profile' || r.name === 'u') && !!document.querySelector('.pf'));
   document.body.classList.remove('tb-hide');
@@ -1961,7 +1961,7 @@ function storiesRow() {
   let out = '<div class="stories st-cards">';
   if (m) {
     const mine = storiesOf(m.id).slice(-1)[0];
-    out += '<button class="st-card add" data-act="story-new">' + storyThumb(mine) + '<span class="st-shade"></span>' +
+    out += '<button class="st-card add" data-act="story-mine">' + storyThumb(mine) + '<span class="st-shade"></span>' +
       '<span class="st-av"><span class="s-av">' + avatar(m) + '</span><i>' + ICO.plus + '</i></span>' +
       '<span class="st-nm">قصتك</span></button>';
   }
@@ -2090,6 +2090,7 @@ function svMenuSheet(s) {
     row('report-open', ICO.flag, 'إبلاغ عن القصة', '', ' data-kind="story"') +
     row('sv-mute', ICO.volOff, 'كتم قصص ' + esc(u.name.split(' ')[0])) +
     row('sv-copy', ICO.share, 'نسخ لينك القصة') +
+    (isAdmin() ? row('story-del', ICO.trash, 'مسح القصة', 'dng') : '') +
     '</div></div>';
 }
 function svOpenSheet(k, v) { UI.svViews = k === 'views' ? v : null; UI.svAsk = k === 'ask' ? v : null; UI.svPause = !!(UI.svViews || UI.svAsk); render(); }
@@ -4146,6 +4147,21 @@ document.addEventListener('click', async (e) => {
     if (!m) { toast('سجّل دخول عشان تنشر قصة'); nav('#/auth'); return; }
     studioOpen(); return;
   }
+  if (act === 'story-mine') {
+    if (!m) { toast('سجّل دخول عشان تنشر قصة'); nav('#/auth'); return; }
+    if (!storiesOf(m.id).length) { studioOpen(); return; }
+    UI.stMenu = 1; render._keepScroll = true; render(); return;
+  }
+  if (act === 'st-menu-close') { UI.stMenu = 0; render._keepScroll = true; render(); return; }
+  if (act === 'st-open') { UI.stMenu = 0; UI.storyUser = m.id; UI.storyIdx = 0; render(); return; }
+  if (act === 'st-del' || act === 'st-del-all') {
+    const ss = storiesOf(m.id);
+    if (!ss.length) { UI.stMenu = 0; render._keepScroll = true; render(); return; }
+    const gone = act === 'st-del-all' ? ss.map(x => x.id) : [ss[ss.length - 1].id];
+    DB.stories = (DB.stories || []).filter(x => gone.indexOf(x.id) < 0);
+    UI.stMenu = 0; save(); toast('اتمسحت القصة'); render._keepScroll = true; render();
+    return;
+  }
   if (act === 'story-cancel') { UI.storySheet = false; UI.storyMusic = null; UI.musicPick = false; render._keepScroll = true; render(); return; }
   if (act === 'music-open') { UI.musicPick = !UI.musicPick; render._keepScroll = true; render(); return; }
   if (act === 'music-pick') { UI.storyMusic = id; UI.musicPick = false; render._keepScroll = true; render(); return; }
@@ -4175,7 +4191,15 @@ document.addEventListener('click', async (e) => {
   if (act === 'story-reply') { UI.storyUser = null; clearTimeout(window._svt); startDM(id); return; }
   if (act === 'story-del') {
     const si = (DB.stories || []).findIndex(x => x.id === id);
-    if (si >= 0 && m && DB.stories[si].userId === m.id) { DB.stories.splice(si, 1); save(); toast('اتمسحت القصة'); }
+    if (si >= 0 && m && (DB.stories[si].userId === m.id || isAdmin())) {
+      const s0 = DB.stories[si];
+      const other = s0.userId !== m.id;
+      if (other && !confirm('تمسح قصة ' + (user(s0.userId).name || '') + '؟')) return;
+      DB.stories.splice(si, 1); save(); toast('اتمسحت القصة');
+      if (other && typeof SYNC !== 'undefined' && SYNC.active() && SYNC.adminDeleteStory) {
+        SYNC.adminDeleteStory(s0.id).then(function (r) { if (!r || !r.ok) toast('مش عارف أمسحها من السيرفر دلوقتي'); });
+      }
+    }
     stepStory(1); return;
   }
   if (act === 'story-send') {
@@ -6468,6 +6492,19 @@ function updCheck(force) {
     })
     .catch(function () { _updBusy = false; });
 }
+function stMenuSheet() {
+  if (!UI.stMenu) return '';
+  const m = me(); if (!m) { UI.stMenu = 0; return ''; }
+  const ss = storiesOf(m.id), n = ss.length;
+  if (!n) { UI.stMenu = 0; return ''; }
+  return '<div class="sheet-backdrop rp-bd" data-act="st-menu-close"></div><div class="tour rp" role="dialog">' +
+    '<h3>قصتك</h3>' +
+    '<button class="btn btn-primary btn-block" data-act="st-open" style="margin-top:10px">فتح القصة</button>' +
+    '<button class="btn btn-line btn-block" data-act="story-new" style="margin-top:8px">قصة جديدة</button>' +
+    '<button class="btn btn-line btn-block" data-act="st-del" style="margin-top:8px;color:#e0716f">إزالة القصة</button>' +
+    (n > 1 ? '<button class="btn btn-line btn-block" data-act="st-del-all" style="margin-top:8px;color:#e0716f">إزالة كل القصص (' + n + ')</button>' : '') +
+    '<button class="btn btn-ghost btn-block" data-act="st-menu-close" style="margin-top:8px">إلغاء</button></div>';
+}
 function hlMenuSheet() {
   if (!UI.hlMenu) return '';
   const h = (DB.highlights || []).find(x => x.id === UI.hlMenu);
@@ -6498,7 +6535,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 /* ---------------- زرار الرجوع / إيماءة الرجوع ---------------- */
 var _ovPushed = false, _ovIgnore = 0;
 function ovOpen() {
-  return !!(UI.sheetFor || UI.shareFor || UI.contactFor || UI.reportFor || UI.storySheet || UI.storyUser || UI.lb || UI.rateFor || UI.msgMenu || UI.stk || UI.media || UI.grpNew || UI.grpEdit || UI.grpReqs || UI.qmenu || UI.grpMsg || UI.menuFor || UI.svMenu || UI.svViews || UI.svAsk || UI.svHide || UI.musicPick || UI.reportFor || (typeof SED !== 'undefined' && SED) || UI.updApk || UI.hlMenu || UI.permsAsk || UI.chatMenu || UI.chatInfo || UI.grpMenu || UI.grpInfo || UI.callIn || UI.callOut);
+  return !!(UI.sheetFor || UI.shareFor || UI.contactFor || UI.reportFor || UI.storySheet || UI.storyUser || UI.lb || UI.rateFor || UI.msgMenu || UI.stk || UI.media || UI.grpNew || UI.grpEdit || UI.grpReqs || UI.qmenu || UI.grpMsg || UI.menuFor || UI.svMenu || UI.svViews || UI.svAsk || UI.svHide || UI.musicPick || UI.reportFor || (typeof SED !== 'undefined' && SED) || UI.updApk || UI.hlMenu || UI.stMenu || UI.permsAsk || UI.chatMenu || UI.chatInfo || UI.grpMenu || UI.grpInfo || UI.callIn || UI.callOut);
 }
 function ovClose() {
   if (typeof SED !== 'undefined' && SED) { if (document.getElementById('seSheet')) { try { closeStudioSheet(); } catch (e) { } return; } studioClose(); }
@@ -6508,7 +6545,7 @@ function ovClose() {
   UI.storySheet = false; UI.musicPick = false;
   if (UI.callIn || UI.callOut) { try { RING.stop(); } catch (e) { } UI.callIn = null; UI.callOut = null; }
   UI.chatMenu = null; UI.chatInfo = null; UI.grpMenu = null; UI.grpInfo = null;
-  UI.updApk = null; UI.updBusy = false; UI.hlMenu = null;
+  UI.updApk = null; UI.updBusy = false; UI.hlMenu = null; UI.stMenu = 0;
   if (UI.storyUser) { UI.storyUser = null; clearTimeout(window._svt); }
   render._keepScroll = true; render();
 }

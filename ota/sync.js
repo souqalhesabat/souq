@@ -790,6 +790,10 @@ const SYNC = (function () {
     const r = await SB.rpc('admin_delete_post', { p_post: id });
     if (!r.ok) return { ok: false }; const d = r.data || {}; return { ok: d.ok !== false };
   }
+  async function adminDeleteStory(id) {
+    const r = await SB.del('stories', 'id=eq.' + id);
+    return { ok: !!r.ok };
+  }
   async function adminDeleteComment(id) {
     const r = await SB.rpc('admin_delete_comment', { p_comment: id });
     if (!r.ok) return { ok: false }; const d = r.data || {}; return { ok: d.ok !== false };
@@ -906,7 +910,7 @@ const SYNC = (function () {
     window.addEventListener('online', () => { tick(); sched(); });
     if (active()) { rtStart(); pull(true).then(() => { st.myLikes = st.myLikes || new Set(); try { render._keepScroll = true; render(); } catch (e) { } }); }
   }
-  return { markRead, pullUsers, adminSetAdmin, adminSetConfig, adminExport, loadConfig, adminDeletePost, adminDeleteComment, friendSend, friendResolve, adminBan, adminDeleteUser, adminSetFlag, adminBroadcast, pullFlags, adminFindUser, adminSetVerified, sendEmailCode, verifyEmailCode, resetPasswordWithCode, checkText, uploadAudio, sampleFrames, uploadVideoFrames, searchUsers, groupSettings, addGroupMembers, groupJoinRequests, groupResolveRequest, groupJoin, groupMyJoinState, groupInvite, groupInviteRegen, groupInvitePreview, groupJoinLink, reviewQueue, resolvePost, createHighlight, addStoryToHighlight, renameHighlight, removeHighlightItem, removeHighlight, pinPost, reportViolation, purgeDemo, signDB, freshCode, verifyPass, changePassword, recover, fmtCode, dbg: () => st, setRequestState, pullChats, enabled, active, isRemote, register, login, logout, pull, sched, start, pseudo, pushAll, ensureUrl };
+  return { markRead, pullUsers, adminSetAdmin, adminSetConfig, adminExport, loadConfig, adminDeletePost, adminDeleteStory, adminDeleteComment, friendSend, friendResolve, adminBan, adminDeleteUser, adminSetFlag, adminBroadcast, pullFlags, adminFindUser, adminSetVerified, sendEmailCode, verifyEmailCode, resetPasswordWithCode, checkText, uploadAudio, sampleFrames, uploadVideoFrames, searchUsers, groupSettings, addGroupMembers, groupJoinRequests, groupResolveRequest, groupJoin, groupMyJoinState, groupInvite, groupInviteRegen, groupInvitePreview, groupJoinLink, reviewQueue, resolvePost, createHighlight, addStoryToHighlight, renameHighlight, removeHighlightItem, removeHighlight, pinPost, reportViolation, purgeDemo, signDB, freshCode, verifyPass, changePassword, recover, fmtCode, dbg: () => st, setRequestState, pullChats, enabled, active, isRemote, register, login, logout, pull, sched, start, pseudo, pushAll, ensureUrl };
 })();
 SYNC.start();
 setInterval(function () { try { if (SYNC.active() && !document.hidden) SYNC.signDB().then(function (ch) { if (ch) { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { } } }); } catch (e) { } }, 240000);
