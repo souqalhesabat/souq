@@ -2409,3 +2409,10 @@ html, body, #app, .wrap, .cp-thread, .mcar-track, .filters, .chips, .pf-tabs, .s
 .cbub .tick.dd svg { width: 13px; height: 13px; flex: none; }
 .cbub .tick.dd svg + svg { margin-inline-start: -8px; }
 .cbub .tick.dd.seen { color: #5aa7ff; }
+
+/* ---------- السحب للتحديث ---------- */
+#ptr{position:fixed;top:calc(56px + env(safe-area-inset-top));left:50%;z-index:44;width:34px;height:34px;border-radius:50%;background:rgba(31,37,48,.96);border:1px solid var(--line-strong);box-shadow:0 8px 22px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;opacity:0;transform:translate(-50%,-46px);pointer-events:none;transition:transform .2s ease,opacity .2s ease}
+#ptr.on{opacity:1;transition:none}
+.ptr-sp{display:block;width:15px;height:15px;border-radius:50%;border:2px solid rgba(255,255,255,.16);border-top-color:#4a82dc}
+#ptr.spin .ptr-sp{animation:ptrspin .75s linear infinite}
+@keyframes ptrspin{to{transform:rotate(360deg)}}
