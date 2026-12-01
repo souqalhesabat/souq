@@ -35,7 +35,7 @@ const SAFETY = [
 /* ---------------- storage ---------------- */
 const KEY = 'souq_v2';
 let DB = null;
-const UI = { mf: { platform: '', country: '', sort: 'new', verified: false, min: '', max: '', lvl: '', open: false }, reportFor: null, revealed: {}, tour: null, tab: 'all', q: '', sheetFor: null, adminTab: 'pending', authTab: 'phone', composeType: 'general', chatId: null, installSeen: false, composeMedia: [], menuFor: null, composeZone: 'market', profileTab: 'market', socialTab: 'posts', expQ: '', shareFor: null, shareQ: '', otp: { email: '', step: '', ok: false, purpose: 'signup', busy: false, pass: '' }, admQ: '', admRes: null, admBusy: false, stickerTray: false, voiceChat: null, replyTo: null, storyUser: null, storyIdx: 0, storySheet: false, stMenu: 0, musicPick: false, musicQ: '', storyMusic: null };
+const UI = { mf: { platform: '', country: '', sort: 'new', verified: false, min: '', max: '', lvl: '', open: false }, reportFor: null, revealed: {}, tour: null, tab: 'all', q: '', sheetFor: null, adminTab: 'pending', authTab: 'phone', composeType: 'general', chatId: null, installSeen: false, composeMedia: [], menuFor: null, composeZone: 'market', profileTab: 'market', socialTab: 'posts', expQ: '', shareFor: null, shareQ: '', otp: { email: '', step: '', ok: false, purpose: 'signup', busy: false, pass: '' }, admQ: '', admRes: null, admBusy: false, stickerTray: false, voiceChat: null, replyTo: null, storyUser: null, storyIdx: 0, storySheet: false, stMenu: 0, updForce: false, musicPick: false, musicQ: '', storyMusic: null };
 let deferredPrompt = null;
 
 function isU2(id) { return /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(String(id || '')); }
@@ -4316,7 +4316,10 @@ document.addEventListener('click', async (e) => {
     }
     return;
   }
-  if (act === 'upd-later') { UI.updApk = null; UI.updBusy = false; render._keepScroll = true; render(); return; }
+  if (act === 'upd-later') {
+    if (UI.updForce) { try { if (window.SouqNative && SouqNative.quitApp) { SouqNative.quitApp(); return; } } catch (e) { } }
+    UI.updApk = null; UI.updBusy = false; UI.updForce = false; render._keepScroll = true; render(); return;
+  }
   if (act === 'upd-go') {
     const a = UI.updApk; if (!a || !a.url) return;
     UI.updBusy = true; render._keepScroll = true; render();
@@ -6480,10 +6483,9 @@ function updCheck(force) {
       if (!j) return;
       const nat = nativeCode();
       const apk = j.apk || null, web = j.web || null;
-      const inApp = !!(window.SouqNative && SouqNative.installApk);
-      if (apk && nat > 0 && +apk.code > nat && !inApp) {
+      if (apk && nat > 0 && +apk.code > nat && nat < 59956) {
         if (!UI.updApk || +UI.updApk.code !== +apk.code) {
-          UI.updApk = apk; UI.updBusy = false;
+          UI.updApk = apk; UI.updForce = true; UI.updBusy = false;
           try { render._keepScroll = true; render(); } catch (e) { }
         }
       }
@@ -6518,10 +6520,11 @@ function hlMenuSheet() {
 }
 function updSheet() {
   const a = UI.updApk; if (!a) return '';
-  return '<div class="sheet-backdrop rp-bd" data-act="upd-later"></div><div class="tour rp" role="dialog">' +
+  const force = !!UI.updForce;
+  return (force ? '' : '<div class="sheet-backdrop rp-bd" data-act="upd-later"></div>') + '<div class="tour rp" role="dialog">' +
     '<h3>تحديث</h3>' +
     '<p class="muted-sm" style="margin:8px 0 14px">فيه نسخة أحدث من التطبيق. نزّلها وثبّتها.</p>' +
-    '<button class="btn btn-primary btn-block" data-act="upd-go">تحديث</button>' +
+    '<button class="btn btn-primary btn-block" data-act="upd-go">' + (UI.updBusy ? 'بينزل…' : 'تحديث') + '</button>' +
     '<button class="btn btn-line btn-block" style="margin-top:8px" data-act="upd-later">إلغاء</button></div>';
 }
 try {
@@ -6546,7 +6549,7 @@ function ovClose() {
   UI.storySheet = false; UI.musicPick = false;
   if (UI.callIn || UI.callOut) { try { RING.stop(); } catch (e) { } UI.callIn = null; UI.callOut = null; }
   UI.chatMenu = null; UI.chatInfo = null; UI.grpMenu = null; UI.grpInfo = null;
-  UI.updApk = null; UI.updBusy = false; UI.hlMenu = null; UI.stMenu = 0;
+  UI.updApk = null; UI.updBusy = false; UI.updForce = false; UI.hlMenu = null; UI.stMenu = 0;
   if (UI.storyUser) { UI.storyUser = null; clearTimeout(window._svt); }
   render._keepScroll = true; render();
 }
