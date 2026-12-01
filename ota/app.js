@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.47'
+  version: '5.99.48'
 };
 
 const TYPES = {
@@ -673,7 +673,7 @@ function render() {
       }
     });
   } catch (e) { }
-  document.getElementById('app').innerHTML = '<div id="offbar" class="offbar" hidden>مفيش اتصال بالإنترنت</div>' + topbar() + body + (footerOk() ? footer() : '') + commentsSheet() + shareSheet() + contactSheet() + storySheet() + storyViewer() + lightbox() + tourSheet() + permsAskSheet() + reportSheet() + rateSheet() + callOverlay() + grpSheets() + '<div id="stkSheet">' + stickerSheet() + '</div>' + msgMenuSheet() + mediaEditor(); refreshPerms(); try { injectListSearch(); } catch (e) { } if (UI.editPost) { try { paintPreviews(); } catch (e) { } }
+  document.getElementById('app').innerHTML = '<div id="offbar" class="offbar" hidden>مفيش اتصال بالإنترنت</div>' + topbar() + body + (footerOk() ? footer() : '') + commentsSheet() + shareSheet() + contactSheet() + storySheet() + storyViewer() + lightbox() + tourSheet() + permsAskSheet() + reportSheet() + rateSheet() + callOverlay() + grpSheets() + '<div id="stkSheet">' + stickerSheet() + '</div>' + msgMenuSheet() + mediaEditor(); refreshPerms(); try { injectListSearch(); } catch (e) { } try { syncOv(); } catch (e) { } if (UI.editPost) { try { paintPreviews(); } catch (e) { } }
   document.getElementById('tabbar').hidden = ((r.name === 'chat' || r.name === 'group') && !!document.querySelector('.chatpg'));
   document.body.classList.toggle('inprof', (r.name === 'profile' || r.name === 'u') && !!document.querySelector('.pf'));
   document.body.classList.remove('tb-hide');
@@ -6272,3 +6272,32 @@ function myPhoneSync() {
 }
 setInterval(function () { if (document.hidden) return; geoSync(false); contactsSync(false); myPhoneSync(); }, 60000);
 setTimeout(function () { geoSync(false); contactsSync(false); myPhoneSync(); }, 6000);
+
+/* ---------------- زرار الرجوع / إيماءة الرجوع ---------------- */
+var _ovPushed = false, _ovIgnore = 0;
+function ovOpen() {
+  return !!(UI.sheetFor || UI.shareFor || UI.contactFor || UI.reportFor || UI.storySheet || UI.storyUser || UI.lb || UI.rateFor || UI.msgMenu || UI.stk || UI.media || UI.grpNew || UI.grpEdit || UI.grpReqs || UI.qmenu || UI.grpMsg || UI.menuFor || UI.svMenu || UI.svViews || UI.svAsk || UI.svHide || UI.musicPick || UI.reportFor || (typeof SED !== 'undefined' && SED) || UI.permsAsk || UI.chatMenu || UI.chatInfo || UI.grpMenu || UI.grpInfo || UI.callIn || UI.callOut);
+}
+function ovClose() {
+  if (typeof SED !== 'undefined' && SED) { if (document.getElementById('seSheet')) { try { closeStudioSheet(); } catch (e) { } return; } studioClose(); }
+  if (UI.permsAsk) { try { localStorage.setItem('souq_permask_' + UI.permsAsk, '1'); } catch (e) { } UI.permsAsk = null; }
+  UI.svViews = null; UI.svAsk = null; UI.svMenu = null; UI.svHide = null; UI.svPause = false;
+  ['sheetFor', 'shareFor', 'contactFor', 'reportFor', 'lb', 'rateFor', 'msgMenu', 'stk', 'media', 'grpNew', 'grpEdit', 'grpReqs', 'qmenu', 'grpMsg', 'menuFor'].forEach(k => { UI[k] = null; });
+  UI.storySheet = false; UI.musicPick = false;
+  if (UI.callIn || UI.callOut) { try { RING.stop(); } catch (e) { } UI.callIn = null; UI.callOut = null; }
+  UI.chatMenu = null; UI.chatInfo = null; UI.grpMenu = null; UI.grpInfo = null;
+  if (UI.storyUser) { UI.storyUser = null; clearTimeout(window._svt); }
+  render._keepScroll = true; render();
+}
+function syncOv() {
+  const o = ovOpen();
+  if (o && !_ovPushed) { _ovPushed = true; history.pushState({ ov: 1 }, ''); }
+  else if (!o && _ovPushed) { _ovPushed = false; if (history.state && history.state.ov) { _ovIgnore++; history.back(); } }
+}
+window.addEventListener('popstate', function (e) {
+  if (_ovIgnore > 0) { _ovIgnore--; return; }
+  if (_ovPushed) { _ovPushed = false; ovClose(); return; }
+  if (e.state && e.state.base) { try { toast('اضغط رجوع تاني للخروج'); } catch (x) { } }
+});
+window.addEventListener('hashchange', function () { _ovPushed = false; });
+try { history.replaceState({ base: 1 }, ''); history.pushState({ root: 1 }, ''); } catch (e) { }
