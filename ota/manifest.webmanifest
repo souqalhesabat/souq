@@ -1,0 +1,47 @@
+{
+  "name": "سوق الحسابات",
+  "short_name": "سوق الحسابات",
+  "description": "سوق مفتوح لحسابات وخدمات السوشيال ميديا: بيع، شراء، خدمات، رسايل، ووسيط آمن.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#18191a",
+  "theme_color": "#18191a",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "السوق",
+      "url": "./#/feed"
+    },
+    {
+      "name": "انشر إعلان",
+      "url": "./#/compose"
+    },
+    {
+      "name": "الأمان",
+      "url": "./#/safety"
+    }
+  ]
+}
