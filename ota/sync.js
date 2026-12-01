@@ -133,7 +133,7 @@ const SYNC = (function () {
     /* قصصي كلها (حية ومنتهية) عشان الهايلايتس */
     try {
       const ms2 = await SB.select('stories', 'author_id=eq.' + me + '&order=created_at.desc&limit=120');
-      if (ms2.ok) { DB.myStoriesAll = (ms2.rows || []).map(r => ({ id: r.id, userId: r.author_id, kind: (r.meta && r.meta.kind) || (r.video_url ? 'video' : (r.image_url ? 'image' : 'text')), media: r.video_url || r.image_url || '', text: r.text_content || '', createdAt: jt(r.created_at), audience: (r.meta && r.meta.audience) || 'public' })); }
+      if (ms2.ok) { DB.myStoriesAll = (ms2.rows || []).map(r => { const med = r.media_url || ''; const k = (r.meta && r.meta.kind) || (r.meta && r.meta.x && r.meta.x.kind) || (med ? (/\.(mp4|mov|webm)(\?|$)/i.test(med) ? 'video' : 'image') : 'text'); return { id: r.id, userId: r.author_id, kind: k, media: med, text: r.text_content || '', createdAt: jt(r.created_at), audience: (r.meta && r.meta.audience) || 'public' }; }); }
     } catch (e) { }
     /* هايلايتس القصص */
     try {
@@ -703,21 +703,80 @@ const SYNC = (function () {
       return { ok: true, row: row };
     } catch (e) { return { ok: false, error: r.error || '' }; }
   }
+  /* ميديا القصص من السيرفر — القصة بتفضل موجودة في الجدول حتى بعد انتهاء صلاحيتها */
+  async function storyMediaMap(ids) {
+    const out = {}; const uniq = Array.from(new Set((ids || []).filter(Boolean)));
+    for (let k = 0; k < uniq.length; k += 40) {
+      const chunk = uniq.slice(k, k + 40);
+      try {
+        const r = await SB.select('stories', 'select=id,media_url,text_content,meta&id=in.(' + chunk.join(',') + ')');
+        if (r.ok) (r.rows || []).forEach(x => {
+          const med = x.media_url || '';
+          const kind = (x.meta && x.meta.kind) || (x.meta && x.meta.x && x.meta.x.kind) || (med ? (/\.(mp4|mov|webm)(\?|$)/i.test(med) ? 'video' : 'image') : 'text');
+          out[x.id] = { media: med, text: x.text_content || '', kind: kind };
+        });
+      } catch (e) { }
+    }
+    return out;
+  }
+  function isHttp(u) { return /^https?:\/\//.test(String(u || '')); }
+  /* الهايلايت لازم يحمل الميديا معاه — مش يعتمد على القصة */
+  async function fixHlRow(rowId, media, caption, hid) {
+    if (!rowId || !isHttp(media)) return false;
+    const patch = { media_url: media };
+    if (caption) patch.text_content = String(caption).slice(0, 200);
+    try { const u = await SB.update('highlight_items', 'id=eq.' + rowId, patch); if (!u.ok) return false; } catch (e) { return false; }
+    try {
+      if (hid) {
+        const c = await SB.select('profile_highlights', 'select=id,cover_url&id=eq.' + hid + '&limit=1');
+        if (c.ok && c.rows && c.rows[0] && !isHttp(c.rows[0].cover_url)) await SB.update('profile_highlights', 'id=eq.' + hid, { cover_url: media });
+      }
+    } catch (e) { }
+    return true;
+  }
+  /* ترميم الهايلايتس القديمة اللي اتحفظت من غير ميديا */
+  async function repairHighlightMedia() {
+    const me = SB.uid(); if (!me) return { ok: false, fixed: 0, lost: 0 };
+    let fixed = 0, lost = 0;
+    try {
+      const r = await SB.select('highlight_items', 'select=id,story_id,media_url,highlight_id&user_id=eq.' + me + '&limit=500');
+      if (!r.ok) return { ok: false, fixed: 0, lost: 0 };
+      const bad = (r.rows || []).filter(x => !isHttp(x.media_url));
+      if (!bad.length) return { ok: true, fixed: 0, lost: 0 };
+      const map = await storyMediaMap(bad.map(x => x.story_id));
+      for (const b of bad) {
+        const m = b.story_id && map[b.story_id] ? map[b.story_id].media : '';
+        if (isHttp(m) && await fixHlRow(b.id, m, '', b.highlight_id)) fixed++; else lost++;
+      }
+      if (fixed) { try { await pull(true); } catch (e) { } }
+    } catch (e) { }
+    return { ok: true, fixed: fixed, lost: lost };
+  }
   async function addStoryToHighlight(hid, sid, mediaUrl, caption) {
     const me = SB.uid() || (typeof DB !== 'undefined' ? DB.session : null);
     /* بنحفظ لينك سيرفر حقيقي بس — مفيش blob ولا idbv محلي */
-    if (!/^https?:\/\//.test(String(mediaUrl || ''))) mediaUrl = '';
+    if (!isHttp(mediaUrl)) mediaUrl = '';
     let rpcErr = '';
     try {
       const r = await SB.rpc('add_story_to_highlight', { p_highlight: hid, p_story: sid });
       if (!r.ok) rpcErr = r.error || '';
     } catch (e) { rpcErr = String((e && e.message) || e); }
     /* نتأكد إن الصف اتحفظ فعلًا، مش بس إن النداء رجع ok */
+    let rowId = '', rowMed = '';
     try {
-      const chk = await SB.select('highlight_items', 'select=id&highlight_id=eq.' + hid + '&story_id=eq.' + sid + '&limit=1');
-      if (chk.ok && chk.rows && chk.rows.length) return { ok: true, error: '' };
+      const chk = await SB.select('highlight_items', 'select=id,media_url&highlight_id=eq.' + hid + '&story_id=eq.' + sid + '&limit=1');
+      if (chk.ok && chk.rows && chk.rows.length) { rowId = chk.rows[0].id; rowMed = chk.rows[0].media_url || ''; }
     } catch (e) { }
+    if (rowId) {
+      if (!isHttp(rowMed)) {
+        let med = mediaUrl;
+        if (!isHttp(med)) { try { const mp = await storyMediaMap([sid]); med = mp[sid] ? mp[sid].media : ''; } catch (e) { } }
+        await fixHlRow(rowId, med, caption, hid);
+      } else if (caption) { await fixHlRow(rowId, rowMed, caption, hid); }
+      return { ok: true, error: '' };
+    }
     if (!me) return { ok: false, error: rpcErr || 'not_signed_in' };
+    if (!isHttp(mediaUrl)) { try { const mp2 = await storyMediaMap([sid]); mediaUrl = mp2[sid] ? mp2[sid].media : ''; } catch (e) { } }
     try {
       let pos = 0;
       try {
@@ -734,7 +793,11 @@ const SYNC = (function () {
       let last = rpcErr;
       for (let i = 0; i < tries.length; i++) {
         const ins = await SB.insert('highlight_items', tries[i]);
-        if (ins.ok) return { ok: true, error: '' };
+        if (ins.ok) {
+          const nid = ins.row && ins.row.id;
+          if (nid && isHttp(mediaUrl)) await fixHlRow(nid, mediaUrl, caption, hid);
+          return { ok: true, error: '' };
+        }
         last = ins.error || last;
       }
       return { ok: false, error: last || 'insert_failed' };
@@ -940,7 +1003,7 @@ const SYNC = (function () {
     window.addEventListener('online', () => { tick(); sched(); });
     if (active()) { rtStart(); pull(true).then(() => { st.myLikes = st.myLikes || new Set(); try { render._keepScroll = true; render(); } catch (e) { } }); }
   }
-  return { markRead, pullUsers, adminSetAdmin, adminSetConfig, adminExport, loadConfig, adminDeletePost, adminDeleteStory, adminDeleteComment, friendSend, friendResolve, adminBan, adminDeleteUser, adminSetFlag, adminBroadcast, pullFlags, adminFindUser, adminSetVerified, sendEmailCode, verifyEmailCode, resetPasswordWithCode, checkText, uploadAudio, sampleFrames, uploadVideoFrames, searchUsers, groupSettings, addGroupMembers, groupJoinRequests, groupResolveRequest, groupJoin, groupMyJoinState, groupInvite, groupInviteRegen, groupInvitePreview, groupJoinLink, reviewQueue, resolvePost, createHighlight, addStoryToHighlight, renameHighlight, removeHighlightItem, removeHighlight, pinPost, reportViolation, purgeDemo, signDB, freshCode, verifyPass, changePassword, recover, fmtCode, dbg: () => st, setRequestState, pullChats, enabled, active, isRemote, register, login, logout, pull, sched, start, pseudo, pushAll, ensureUrl };
+  return { markRead, pullUsers, adminSetAdmin, adminSetConfig, adminExport, loadConfig, adminDeletePost, adminDeleteStory, adminDeleteComment, friendSend, friendResolve, adminBan, adminDeleteUser, adminSetFlag, adminBroadcast, pullFlags, adminFindUser, adminSetVerified, sendEmailCode, verifyEmailCode, resetPasswordWithCode, checkText, uploadAudio, sampleFrames, uploadVideoFrames, searchUsers, groupSettings, addGroupMembers, groupJoinRequests, groupResolveRequest, groupJoin, groupMyJoinState, groupInvite, groupInviteRegen, groupInvitePreview, groupJoinLink, reviewQueue, resolvePost, createHighlight, addStoryToHighlight, repairHighlightMedia, storyMediaMap, renameHighlight, removeHighlightItem, removeHighlight, pinPost, reportViolation, purgeDemo, signDB, freshCode, verifyPass, changePassword, recover, fmtCode, dbg: () => st, setRequestState, pullChats, enabled, active, isRemote, register, login, logout, pull, sched, start, pseudo, pushAll, ensureUrl };
 })();
 SYNC.start();
 setInterval(function () { try { if (SYNC.active() && !document.hidden) SYNC.signDB().then(function (ch) { if (ch) { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { } } }); } catch (e) { } }, 240000);

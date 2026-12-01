@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.63'
+  version: '5.99.64'
 };
 
 const TYPES = {
@@ -415,9 +415,13 @@ function viewHlPick(sid) {
 function hlItemsOf(hid) { return (DB.hlItems || []).filter(function (i) { return i.hlId === hid; }).sort(function (a, b) { return (a.pos || 0) - (b.pos || 0) || (a.at || 0) - (b.at || 0); }); }
 function hlMediaOf(i) {
   if (!i) return '';
-  if (/^https?:\/\//.test(String(i.media || ''))) return i.media;
+  const own = String(i.media || '');
+  if (/^https?:\/\//.test(own)) return own;
   const stx = (DB.stories || []).concat(DB.myStoriesAll || []).find(function (x) { return x.id === i.storyId; });
-  return stx && /^https?:\/\//.test(String(stx.media || '')) ? stx.media : '';
+  const sm = stx ? String(stx.media || '') : '';
+  if (/^https?:\/\//.test(sm)) return sm;
+  if (own) return own;
+  return sm;
 }
 function hlIsVid(i, med) {
   const stx = i ? (DB.stories || []).concat(DB.myStoriesAll || []).find(function (x) { return x.id === i.storyId; }) : null;
@@ -4399,7 +4403,16 @@ document.addEventListener('click', async (e) => {
     if (_lpFire) { _lpFire = false; return; }
     UI.hlView = { hid: id, i: 0 };
     try { stopStoryMedia(); } catch (e) { }
-    render(); return;
+    render();
+    /* لو العنصر محفوظ من غير ميديا، نجرّب نرجّعها من القصة على السيرفر */
+    try {
+      if (!hlMediaOf(hlItemsOf(id)[0]) && typeof SYNC !== 'undefined' && SYNC.active() && SYNC.repairHighlightMedia) {
+        SYNC.repairHighlightMedia().then(function (r) {
+          if (r && r.fixed && UI.hlView && UI.hlView.hid === id) { try { render(); } catch (e) { } }
+        });
+      }
+    } catch (e) { }
+    return;
   }
   if (act === 'hl-vnext') { hlStep(1); return; }
   if (act === 'hl-vprev') { hlStep(-1); return; }
@@ -6816,3 +6829,11 @@ document.addEventListener('touchend', function () {
 document.addEventListener('touchcancel', function () {
   if (_ptrS.on) { _ptrS.on = false; _ptrS.dy = 0; ptrHide(); }
 }, { passive: true });
+/* ترميم مرة واحدة عند الفتح: هايلايتس قديمة من غير ميديا */
+setTimeout(function () {
+  try {
+    if (typeof SYNC !== 'undefined' && SYNC.active && SYNC.active() && SYNC.repairHighlightMedia) {
+      SYNC.repairHighlightMedia().then(function (r) { if (r && r.fixed) { render._keepScroll = true; try { render(); } catch (e) { } } });
+    }
+  } catch (e) { }
+}, 4000);
