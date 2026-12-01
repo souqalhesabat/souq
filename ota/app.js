@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.58'
+  version: '5.99.59'
 };
 
 const TYPES = {
@@ -180,13 +180,24 @@ function hydrateMedia() {
     el.dataset.hydrated = '1';
     const ref = el.getAttribute('data-mid');
     mediaURL(ref).then(url => {
-      if (url) { el.src = url; if (el.tagName === 'VIDEO' && el.hasAttribute('data-autoplay')) el.play().catch(() => { }); }
+      if (url) {
+        const isVid = el.tagName === 'VIDEO';
+        el.src = isVid && url.indexOf('#') < 0 ? url + '#t=0.1' : url;
+        if (isVid && el.hasAttribute('data-autoplay')) el.play().catch(() => { });
+        else if (isVid) {
+          const seek = function () { try { if (el.currentTime < 0.05) el.currentTime = 0.1; } catch (e) { } };
+          el.addEventListener('loadedmetadata', seek, { once: true });
+          el.addEventListener('loadeddata', seek, { once: true });
+          seek();
+        }
+      }
       else { const w = el.closest('.mi, .pcell, .reel, .sv-media, .mp'); if (w) w.classList.add('media-missing'); }
     }).catch(() => { });
   });
 }
 /* ---------- صورة مصغّرة للفيديو ---------- */
 /* مسار الفريم اللي السيرفر بيحفظه جنب الفيديو: <...>/public/<bucket>/<dir>/vf/<vid>_1.jpg */
+var _vfBad = {};
 function frameOfVideo(url) {
   try {
     const m = String(url || '').match(/^(.*\/storage\/v1\/object\/public\/[a-z-]+\/)(.+)$/);
@@ -196,7 +207,9 @@ function frameOfVideo(url) {
     const dir = rest.slice(0, i + 1), file = rest.slice(i + 1);
     const vid = file.replace(/\.[a-z0-9]+$/i, '');
     if (!vid) return '';
-    return pre + dir + 'vf/' + vid + '_1.jpg';
+    const u = pre + dir + 'vf/' + vid + '_1.jpg';
+    if (_vfBad[u]) return '';
+    return u;
   } catch (e) { return ''; }
 }
 function makeThumb(ref) {
@@ -226,25 +239,37 @@ function makeThumb(ref) {
     } catch (e) { resolve(''); }
   });
 }
+var _vtCache = {};
 function storyPic(s) {
   if (!s) return '';
   if (s.kind === 'video') {
-    const t = s.thumb || frameOfVideo(s.media);
+    const t = _vtCache[s.media] || s.thumb || frameOfVideo(s.media);
     return t ? '<img src="' + esc(t) + '" alt="" loading="lazy" data-fbvid="' + esc(s.media) + '">' : '<video muted playsinline preload="metadata" data-mid="' + esc(s.media) + '"></video>';
   }
   return s.media ? '<img src="' + esc(s.media) + '" alt="" loading="lazy">' : '';
 }
 function vidThumbHTML(ref) {
-  const t = frameOfVideo(ref);
+  const t = _vtCache[ref] || frameOfVideo(ref);
   if (t) return '<img class="st-img" src="' + esc(t) + '" alt="" loading="lazy" data-fbvid="' + esc(ref) + '"><span class="st-play">' + ICO.play + '</span>';
   return '<video class="st-img" muted playsinline preload="metadata" data-mid="' + esc(ref) + '"></video>';
 }
 var _tbBusy = false;
+var _vtTried = {};
 function thumbBackfill() {
   if (_tbBusy) return; _tbBusy = true;
-  const list = (DB.stories || []).filter(s => s.kind === 'video' && !s.thumb && s.media && /^(idbv:|data:|blob:)/.test(s.media)).slice(0, 3);
+  const list = (DB.stories || []).filter(s => s.kind === 'video' && s.media && !s.thumb && !_vtCache[s.media] && !_vtTried[s.media]).slice(0, 3);
   let pr = Promise.resolve();
-  list.forEach(function (s) { pr = pr.then(function () { return makeThumb(s.media).then(function (t) { if (t) { s.thumb = t; save(); try { render._keepScroll = true; render(); } catch (e) { } } }); }); });
+  list.forEach(function (s) {
+    _vtTried[s.media] = 1;
+    pr = pr.then(function () {
+      return makeThumb(s.media).then(function (t) {
+        if (t) {
+          _vtCache[s.media] = t;
+          try { render._keepScroll = true; render(); } catch (e) { }
+        }
+      });
+    });
+  });
   pr.then(function () { _tbBusy = false; }, function () { _tbBusy = false; });
 }
 setTimeout(thumbBackfill, 6000);
@@ -1959,7 +1984,7 @@ function storyThumb(s) {
   if (!s) return '<span class="st-ph"></span>';
   if (s.kind === 'text') { const bg = STORY_BGS[s.bg] || STORY_BGS[0];
     return '<span class="st-ph" style="background:linear-gradient(135deg,' + bg[0] + ',' + bg[1] + ')"></span><span class="st-tx">' + esc((s.text || '').slice(0, 40)) + '</span>'; }
-  if (s.kind === 'video') { if (s.thumb) return '<img class="st-img" src="' + esc(s.thumb) + '" alt="" data-fbvid="' + esc(s.media) + '"><span class="st-play">' + ICO.play + '</span>'; return vidThumbHTML(s.media); }
+  if (s.kind === 'video') { const tc = _vtCache[s.media] || s.thumb; if (tc) return '<img class="st-img" src="' + esc(tc) + '" alt="" data-fbvid="' + esc(s.media) + '"><span class="st-play">' + ICO.play + '</span>'; return vidThumbHTML(s.media); }
   return s.media ? '<img class="st-img" src="' + s.media + '" alt="">' : '<span class="st-ph"></span>';
 }
 function storiesRow() {
@@ -1970,7 +1995,7 @@ function storiesRow() {
   if (m) {
     const mine = storiesOf(m.id).slice(-1)[0];
     out += '<button class="st-card add" data-act="story-mine">' + storyThumb(mine) + '<span class="st-shade"></span>' +
-      '<span class="st-av"><span class="s-av">' + avatar(m) + '</span><i>' + ICO.plus + '</i></span>' +
+      '<span class="st-av"><span class="s-av">' + avatar(m) + '</span><i data-act="story-new" aria-label="قصة جديدة">' + ICO.plus + '</i></span>' +
       '<span class="st-nm">قصتك</span></button>';
   }
   ids.forEach(id2 => { const u = user(id2), ss = storiesOf(id2), seen = storySeen(id2);
@@ -2097,6 +2122,7 @@ function svMenuSheet(s) {
       row('sv-hl', ICO.star, 'إضافة لهايلايت') +
       row('sv-save', ICO.folder, 'حفظ القصة') +
       row('sv-copy', ICO.share, 'نسخ لينك القصة') +
+      row('story-new', ICO.plus, 'قصة جديدة') +
       row('story-del', ICO.trash, 'مسح القصة', 'dng') +
       '</div></div>';
   }
@@ -2525,7 +2551,7 @@ function viewProfile(id, list) {
     const isVidM = /\.(mp4|mov|webm)$/i.test(mv);
     const cv = h.cover || (mv ? (isVidM ? (frameOfVideo(mv) || mv) : mv) : '');
     const own = isMe && h.userId === u.id;
-    return '<button class="hl" data-act="' + (own ? 'hl-menu' : 'hl-open') + '" data-id="' + h.id + '"><span class="hl-c">' +
+    return '<button class="hl" data-act="hl-open" data-id="' + h.id + '"' + (own ? ' data-own="1"' : '') + '><span class="hl-c">' +
       (cv ? '<img src="' + esc(cv) + '" alt="" loading="lazy"' + (isVidM ? ' data-fbvid="' + esc(mv) + '"' : '') + '>' : '<small>' + esc((h.title || '').slice(0, 8)) + '</small>') +
       '</span><span>' + esc(h.title || '') + '</span></button>';
   };
@@ -3720,6 +3746,28 @@ document.addEventListener('dblclick', function (e) {
   toggleMsgHeart(th.getAttribute('data-cid'), bub.getAttribute('data-mid'));
 });
 
+var _lpT = 0, _lpFire = false;
+document.addEventListener('pointerdown', function (e) {
+  const c = e.target.closest && e.target.closest('.st-card[data-act="story-mine"]');
+  if (!c || (e.target.closest && e.target.closest('[data-act="story-new"]'))) return;
+  clearTimeout(_lpT);
+  _lpT = setTimeout(function () {
+    _lpFire = true;
+    UI.stMenu = 1; render._keepScroll = true; render();
+  }, 480);
+}, true);
+document.addEventListener('pointerdown', function (e) {
+  const c = e.target.closest && e.target.closest('.p-hl .hl[data-own]');
+  if (!c) return;
+  clearTimeout(_lpT);
+  _lpT = setTimeout(function () {
+    _lpFire = true;
+    UI.hlMenu = c.dataset.id; render._keepScroll = true; render();
+  }, 480);
+}, true);
+['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+  document.addEventListener(ev, function () { clearTimeout(_lpT); }, true);
+});
 document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
@@ -4160,12 +4208,14 @@ document.addEventListener('click', async (e) => {
 
   if (act === 'story-new') {
     if (!m) { toast('سجّل دخول عشان تنشر قصة'); nav('#/auth'); return; }
+    stopStoryMedia(); UI.storyUser = null; UI.stMenu = 0;
     studioOpen(); return;
   }
   if (act === 'story-mine') {
+    if (_lpFire) { _lpFire = false; return; }
     if (!m) { toast('سجّل دخول عشان تنشر قصة'); nav('#/auth'); return; }
     if (!storiesOf(m.id).length) { studioOpen(); return; }
-    UI.stMenu = 1; render._keepScroll = true; render(); return;
+    UI.storyUser = m.id; UI.storyIdx = 0; UI.stMenu = 0; render(); return;
   }
   if (act === 'st-menu-close') { UI.stMenu = 0; render._keepScroll = true; render(); return; }
   if (act === 'st-open') { UI.stMenu = 0; UI.storyUser = m.id; UI.storyIdx = 0; render(); return; }
@@ -4289,7 +4339,7 @@ document.addEventListener('click', async (e) => {
   }
   if (act === 'hl-pick') { nav('#/hl-pick'); return; }
   if (act === 'hl-sel') { nav('#/hl-pick/' + id); return; }
-  if (act === 'hl-open') { nav('#/hl-open/' + id); return; }
+  if (act === 'hl-open') { if (_lpFire) { _lpFire = false; return; } nav('#/hl-open/' + id); return; }
   if (act === 'hl-add') {
     const hid = id, sid2 = el.dataset.sid;
     const st2 = (DB.stories || []).find(x => x.id === sid2) || (DB.myStoriesAll || []).find(x => x.id === sid2);
@@ -6530,8 +6580,7 @@ function stMenuSheet() {
   if (!n) { UI.stMenu = 0; return ''; }
   return '<div class="sheet-backdrop rp-bd" data-act="st-menu-close"></div><div class="tour rp" role="dialog">' +
     '<h3>قصتك</h3>' +
-    '<button class="btn btn-primary btn-block" data-act="st-open" style="margin-top:10px">فتح القصة</button>' +
-    '<button class="btn btn-line btn-block" data-act="story-new" style="margin-top:8px">قصة جديدة</button>' +
+    '<button class="btn btn-primary btn-block" data-act="story-new" style="margin-top:10px">قصة جديدة</button>' +
     '<button class="btn btn-line btn-block" data-act="st-del" style="margin-top:8px;color:#e0716f">إزالة القصة</button>' +
     (n > 1 ? '<button class="btn btn-line btn-block" data-act="st-del-all" style="margin-top:8px;color:#e0716f">إزالة كل القصص (' + n + ')</button>' : '') +
     '<button class="btn btn-ghost btn-block" data-act="st-menu-close" style="margin-top:8px">إلغاء</button></div>';
@@ -6542,8 +6591,7 @@ function hlMenuSheet() {
   if (!h) return '';
   return '<div class="sheet-backdrop rp-bd" data-act="hl-menu-close"></div><div class="tour rp" role="dialog">' +
     '<h3>' + esc(h.title || 'هايلايت') + '</h3>' +
-    '<button class="btn btn-primary btn-block" data-act="hl-open" data-id="' + h.id + '" style="margin-top:10px">فتح</button>' +
-    '<button class="btn btn-line btn-block" data-act="hl-remove" data-id="' + h.id + '" style="margin-top:8px;color:#e0716f">إزالة من البروفايل</button>' +
+    '<button class="btn btn-line btn-block" data-act="hl-remove" data-id="' + h.id + '" style="margin-top:10px;color:#e0716f">إزالة من البروفايل</button>' +
     '<button class="btn btn-ghost btn-block" data-act="hl-menu-close" style="margin-top:8px">إلغاء</button></div>';
 }
 function updSheet() {

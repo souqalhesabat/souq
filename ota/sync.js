@@ -947,6 +947,7 @@ document.addEventListener('error', function (e) {
   const t = e.target; if (!t || t.tagName !== 'IMG' || t.dataset.gone || !/\/storage\/v1\/object\/(public|sign)\//.test(String(t.src))) return;
   if (t.dataset.fbvid) {
     /* الفريم المصغّر مش موجود: نرجع للفيديو نفسه بدل علامة المحتوى المحذوف */
+    try { if (typeof _vfBad !== 'undefined') _vfBad[String(t.src)] = 1; } catch (e0) { }
     try {
       const v = document.createElement('video');
       v.className = t.className || ''; v.muted = true; v.playsInline = true; v.preload = 'metadata';
