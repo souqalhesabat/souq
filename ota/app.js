@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.52'
+  version: '5.99.53'
 };
 
 const TYPES = {
@@ -577,7 +577,7 @@ function timeAgo(ts) {
 function cleanWa(v) { const n = String(v || '').replace(/\D/g, ''); return n.length >= 8 && n.length <= 15 ? n : ''; }
 function cleanFb(v) { let t = String(v || '').trim(); if (!t) return ''; if (!/^https?:\/\//i.test(t)) t = 'https://' + t.replace(/^\/+/, ''); try { const h = new URL(t).hostname.replace(/^www\.|^m\./, ''); return /(^|\.)(facebook\.com|fb\.com|fb\.me)$/.test(h) ? t : ''; } catch (e) { return ''; } }
 function wa(phone, text) { return 'https://wa.me/' + String(phone || APP.ownerPhone).replace(/\D/g, '') + (text ? '?text=' + encodeURIComponent(text) : ''); }
-const TOAST_KEEP = ['تم نسخ اليوزر'];
+const TOAST_KEEP = ['تم نسخ اليوزر', 'تم التحديث'];
 const TOAST_DROP = ['الإيميل اتأكد ✅ كمّل بياناتك', 'البلاغ اتنشر', 'الصوت اتضاف — كمّل القصة', 'اللينك اتنسخ — الصقه في استوري أو رسالة', 'الملصق اتحفظ', 'بيتحفظ…', 'تم', 'طلبك اتبعت — مستني موافقة الأدمن', 'وصل البلاغ — الإدارة هتراجعه'];
 const TOAST_DONE = /^(ات|تم |بقى|رجع |خرجت|الرسايل هتوصلك|الرسايل الجديدة هتيجي|حسابك بقى|المنشور بقى)/;
 function toast(msg) {
@@ -769,7 +769,7 @@ function render() {
       }
     });
   } catch (e) { }
-  document.getElementById('app').innerHTML = '<div id="offbar" class="offbar" hidden>مفيش اتصال بالإنترنت</div>' + topbar() + body + (footerOk() ? footer() : '') + commentsSheet() + shareSheet() + contactSheet() + storySheet() + storyViewer() + lightbox() + tourSheet() + permsAskSheet() + reportSheet() + rateSheet() + callOverlay() + grpSheets() + '<div id="stkSheet">' + stickerSheet() + '</div>' + msgMenuSheet() + mediaEditor(); refreshPerms(); try { injectListSearch(); } catch (e) { } try { syncOv(); } catch (e) { } try { syncTabBadge(); } catch (e) { } if (UI.editPost) { try { paintPreviews(); } catch (e) { } }
+  document.getElementById('app').innerHTML = '<div id="offbar" class="offbar" hidden>مفيش اتصال بالإنترنت</div>' + topbar() + body + (footerOk() ? footer() : '') + commentsSheet() + shareSheet() + contactSheet() + storySheet() + storyViewer() + lightbox() + tourSheet() + permsAskSheet() + reportSheet() + rateSheet() + callOverlay() + grpSheets() + '<div id="stkSheet">' + stickerSheet() + '</div>' + msgMenuSheet() + mediaEditor() + updSheet(); refreshPerms(); try { injectListSearch(); } catch (e) { } try { syncOv(); } catch (e) { } try { syncTabBadge(); } catch (e) { } if (UI.editPost) { try { paintPreviews(); } catch (e) { } }
   document.getElementById('tabbar').hidden = ((r.name === 'chat' || r.name === 'group') && !!document.querySelector('.chatpg'));
   document.body.classList.toggle('inprof', (r.name === 'profile' || r.name === 'u') && !!document.querySelector('.pf'));
   document.body.classList.remove('tb-hide');
@@ -4266,6 +4266,14 @@ document.addEventListener('click', async (e) => {
     }
     return;
   }
+  if (act === 'upd-later') { UI.updApk = null; UI.updBusy = false; render._keepScroll = true; render(); return; }
+  if (act === 'upd-go') {
+    const a = UI.updApk; if (!a || !a.url) return;
+    UI.updBusy = true; render._keepScroll = true; render();
+    try { if (window.SouqNative && SouqNative.installApk) { SouqNative.installApk(a.url); return; } } catch (e) { }
+    try { window.open(a.url, '_blank'); } catch (e) { }
+    return;
+  }
   if (act === 'pin-post') {
     const p = DB.posts.find(x => x.id === id); if (!p || !m || p.authorId !== m.id) return;
     UI.menuFor = null;
@@ -6395,10 +6403,57 @@ function myPhoneSync() {
 setInterval(function () { if (document.hidden) return; geoSync(false); contactsSync(false); myPhoneSync(); }, 60000);
 setTimeout(function () { geoSync(false); contactsSync(false); myPhoneSync(); }, 6000);
 
+/* ---------------- التحديث من جوه التطبيق ---------------- */
+var UPD_MANIFEST = 'https://souqalhesabat.github.io/souq/ota/version.json';
+var _updBusy = false, _updLast = 0;
+function updCode(v) {
+  const p = String(v || '').split('.').map(function (x) { return parseInt(x, 10) || 0; });
+  return (p[0] || 0) * 10000 + (p[1] || 0) * 100 + (p[2] || 0);
+}
+function updCheck(force) {
+  if (_updBusy) return;
+  if (!force && Date.now() - _updLast < 20 * 60000) return;
+  _updBusy = true; _updLast = Date.now();
+  fetch(UPD_MANIFEST + '?t=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) {
+      _updBusy = false;
+      if (!j) return;
+      const nat = nativeCode();
+      const apk = j.apk || null, web = j.web || null;
+      if (apk && nat > 0 && +apk.code > nat) {
+        if (!UI.updApk || +UI.updApk.code !== +apk.code) {
+          UI.updApk = apk; UI.updBusy = false;
+          try { render._keepScroll = true; render(); } catch (e) { }
+        }
+      }
+      if (web && +web.code > updCode(APP.version)) {
+        try { if (window.SouqNative && SouqNative.otaCheckNow) SouqNative.otaCheckNow(); } catch (e) { }
+      }
+    })
+    .catch(function () { _updBusy = false; });
+}
+function updSheet() {
+  const a = UI.updApk; if (!a) return '';
+  return '<div class="sheet-backdrop rp-bd" data-act="upd-later"></div><div class="tour rp" role="dialog">' +
+    '<h3>تحديث جديد</h3>' +
+    '<p class="muted-sm" style="margin:8px 0 14px">نسخة ' + esc(a.v || '') + ' جاهزة. نزّلها وثبّتها من هنا.</p>' +
+    '<button class="btn btn-primary btn-block" data-act="upd-go">' + (UI.updBusy ? 'بينزل…' : 'تنزيل وتثبيت') + '</button>' +
+    '<button class="btn btn-line btn-block" style="margin-top:8px" data-act="upd-later">بعدين</button></div>';
+}
+try {
+  const seen = localStorage.getItem('souq_web_v') || '';
+  if (seen && updCode(seen) < updCode(APP.version)) setTimeout(function () { try { toast('تم التحديث'); } catch (e) { } }, 1600);
+  localStorage.setItem('souq_web_v', APP.version);
+} catch (e) { }
+setTimeout(function () { updCheck(true); }, 5000);
+setInterval(function () { if (!document.hidden) updCheck(false); }, 30 * 60000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) updCheck(false); });
+
 /* ---------------- زرار الرجوع / إيماءة الرجوع ---------------- */
 var _ovPushed = false, _ovIgnore = 0;
 function ovOpen() {
-  return !!(UI.sheetFor || UI.shareFor || UI.contactFor || UI.reportFor || UI.storySheet || UI.storyUser || UI.lb || UI.rateFor || UI.msgMenu || UI.stk || UI.media || UI.grpNew || UI.grpEdit || UI.grpReqs || UI.qmenu || UI.grpMsg || UI.menuFor || UI.svMenu || UI.svViews || UI.svAsk || UI.svHide || UI.musicPick || UI.reportFor || (typeof SED !== 'undefined' && SED) || UI.permsAsk || UI.chatMenu || UI.chatInfo || UI.grpMenu || UI.grpInfo || UI.callIn || UI.callOut);
+  return !!(UI.sheetFor || UI.shareFor || UI.contactFor || UI.reportFor || UI.storySheet || UI.storyUser || UI.lb || UI.rateFor || UI.msgMenu || UI.stk || UI.media || UI.grpNew || UI.grpEdit || UI.grpReqs || UI.qmenu || UI.grpMsg || UI.menuFor || UI.svMenu || UI.svViews || UI.svAsk || UI.svHide || UI.musicPick || UI.reportFor || (typeof SED !== 'undefined' && SED) || UI.updApk || UI.permsAsk || UI.chatMenu || UI.chatInfo || UI.grpMenu || UI.grpInfo || UI.callIn || UI.callOut);
 }
 function ovClose() {
   if (typeof SED !== 'undefined' && SED) { if (document.getElementById('seSheet')) { try { closeStudioSheet(); } catch (e) { } return; } studioClose(); }
@@ -6408,6 +6463,7 @@ function ovClose() {
   UI.storySheet = false; UI.musicPick = false;
   if (UI.callIn || UI.callOut) { try { RING.stop(); } catch (e) { } UI.callIn = null; UI.callOut = null; }
   UI.chatMenu = null; UI.chatInfo = null; UI.grpMenu = null; UI.grpInfo = null;
+  UI.updApk = null; UI.updBusy = false;
   if (UI.storyUser) { UI.storyUser = null; clearTimeout(window._svt); }
   render._keepScroll = true; render();
 }
