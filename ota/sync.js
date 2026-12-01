@@ -705,6 +705,8 @@ const SYNC = (function () {
   }
   async function addStoryToHighlight(hid, sid, mediaUrl, caption) {
     const me = SB.uid() || (typeof DB !== 'undefined' ? DB.session : null);
+    /* بنحفظ لينك سيرفر حقيقي بس — مفيش blob ولا idbv محلي */
+    if (!/^https?:\/\//.test(String(mediaUrl || ''))) mediaUrl = '';
     let rpcErr = '';
     try {
       const r = await SB.rpc('add_story_to_highlight', { p_highlight: hid, p_story: sid });

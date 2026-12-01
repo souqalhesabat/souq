@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.61'
+  version: '5.99.62'
 };
 
 const TYPES = {
@@ -422,10 +422,18 @@ function viewHlOpen(hid) {
       '<div class="muted-sm" style="margin-bottom:6px">الاسم اللي تحت الدايرة</div>' +
       '<input name="t" maxlength="30" value="' + esc(h.title || '') + '" placeholder="اكتب اسم يبان تحت الدايرة" style="width:100%;background:none;border:0;color:inherit;font:inherit;font-size:15px;padding:4px 0">' +
       '<button class="btn btn-line btn-block" type="submit" style="margin-top:10px">حفظ الاسم</button></form>' +
-    (items.length ? '<div class="hl-grid">' + items.map(i => '<div class="hl-cell">' +
-      (i.media ? (/\.(mp4|mov|webm)$/i.test(i.media) ? ((frameOfVideo(i.media) ? '<img src="' + esc(frameOfVideo(i.media)) + '" alt="" loading="lazy" data-fbvid="' + esc(i.media) + '">' : '<video muted playsinline preload="metadata" src="' + esc(i.media) + '"></video>') + '<span class="st-play">' + ICO.play + '</span>') : '<img src="' + esc(i.media) + '" alt="" loading="lazy">') : '<span>' + esc((i.text || '').slice(0, 40)) + '</span>') +
+    (items.length ? '<div class="hl-grid">' + items.map(i => {
+      const stx = (DB.stories || []).concat(DB.myStoriesAll || []).find(function (x) { return x.id === i.storyId; });
+      let med = String(i.media || '');
+      if (!/^https?:\/\//.test(med) && stx && /^https?:\/\//.test(String(stx.media || ''))) med = stx.media;
+      const isVid = /^https?:\/\//.test(med) && (/\.(mp4|mov|webm)(\?|$)/i.test(med) || (stx && stx.kind === 'video'));
+      const inner = /^https?:\/\//.test(med)
+        ? (isVid ? '<video muted playsinline preload="metadata" data-mid="' + esc(med) + '"></video><span class="st-play">' + ICO.play + '</span>' : '<img src="' + esc(med) + '" alt="" loading="eager">')
+        : '<span>' + esc(((i.text || (stx && stx.text) || '').slice(0, 40)) || 'قصة') + '</span>';
+      return '<div class="hl-cell">' + inner +
       '<button class="hl-x" data-act="hl-del" data-id="' + i.id + '" aria-label="شيل من البروفايل">' + ICO.close + '</button>' +
-      '<i>' + timeAgo(i.at) + '</i></div>').join('') + '</div>' : '<div class="card empty">الهايلايت فاضي.</div>') + '</div>';
+      '<i>' + timeAgo(i.at) + '</i></div>';
+    }).join('') + '</div>' : '<div class="card empty">الهايلايت فاضي.</div>') + '</div>';
 }
 function strikeLadder(n) {
   const lbl = ['تحذير أول', 'تحذير ثاني', 'تحذير ثالث'];
@@ -4345,7 +4353,8 @@ document.addEventListener('click', async (e) => {
     const st2 = (DB.stories || []).find(x => x.id === sid2) || (DB.myStoriesAll || []).find(x => x.id === sid2);
     if (typeof SYNC !== 'undefined' && SYNC.active()) {
       /* بنحطها محليًا على طول عشان تبان فورًا، والسيرفر بيكمّل في الخلفية */
-      const localItem = { id: 'hli_' + Date.now(), hlId: hid, userId: m.id, storyId: sid2, media: st2 ? st2.media : '', text: '', at: now() };
+      const locMed = st2 && /^https?:\/\//.test(String(st2.media || '')) ? st2.media : '';
+      const localItem = { id: 'hli_' + Date.now(), hlId: hid, userId: m.id, storyId: sid2, media: locMed, text: '', at: now() };
       DB.hlItems = (DB.hlItems || []).filter(function (x) { return !(x.hlId === hid && x.storyId === sid2); });
       DB.hlItems.push(localItem); save();
       toast('اتضافت'); nav('#/profile'); render();
@@ -4710,7 +4719,8 @@ document.addEventListener('submit', (e) => {
     /* هايلايت مؤقت على الجهاز عشان يبان فورًا */
     DB.highlights = DB.highlights || [];
     DB.highlights.push({ id: tmpId, userId: m.id, title: t, cover: '', pos: (DB.highlights || []).length, at: now(), tmp: 1 });
-    DB.hlItems = (DB.hlItems || []).concat([{ id: 'hli_' + Date.now(), hlId: tmpId, userId: m.id, storyId: sid, media: st3 ? st3.media : '', text: '', at: now(), tmp: 1 }]);
+    const locMed2 = st3 && /^https?:\/\//.test(String(st3.media || '')) ? st3.media : '';
+    DB.hlItems = (DB.hlItems || []).concat([{ id: 'hli_' + Date.now(), hlId: tmpId, userId: m.id, storyId: sid, media: locMed2, text: '', at: now(), tmp: 1 }]);
     save(); nav('#/profile'); render();
     SYNC.createHighlight(t).then(function (r) {
       if (!r.ok) {
