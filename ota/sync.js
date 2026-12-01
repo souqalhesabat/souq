@@ -683,12 +683,32 @@ const SYNC = (function () {
   }
   async function createHighlight(title, cover) {
     const r = await SB.rpc('create_highlight', { p_title: title, p_cover_url: cover || null });
-    if (!r.ok) return { ok: false, error: r.error || '' };
-    return { ok: true, row: (Array.isArray(r.data) ? r.data[0] : r.data) };
+    if (r.ok) return { ok: true, row: (Array.isArray(r.data) ? r.data[0] : r.data) };
+    /* لو الدالة مش متاحة: إدخال مباشر (سياسة المالك على profile_highlights) */
+    try {
+      const me = SB.uid() || (typeof DB !== 'undefined' ? DB.session : null);
+      if (!me) return { ok: false, error: r.error || '' };
+      const q = await SB.select('profile_highlights', 'select=position&user_id=eq.' + me + '&order=position.desc&limit=1');
+      const pos = q.ok && q.rows && q.rows[0] ? (+q.rows[0].position || 0) + 1 : 0;
+      const ins = await SB.insert('profile_highlights', { user_id: me, title: String(title || '').slice(0, 30), cover_url: cover || null, position: pos });
+      if (!ins.ok) return { ok: false, error: r.error || ins.error || '' };
+      return { ok: true, row: ins.row };
+    } catch (e) { return { ok: false, error: r.error || '' }; }
   }
-  async function addStoryToHighlight(hid, sid) {
+  async function addStoryToHighlight(hid, sid, mediaUrl, caption) {
     const r = await SB.rpc('add_story_to_highlight', { p_highlight: hid, p_story: sid });
-    return { ok: r.ok, error: r.error || '' };
+    if (r.ok) return { ok: true, error: '' };
+    /* لو الدالة مش متاحة: إدخال مباشر (سياسة المالك على highlight_items) */
+    try {
+      const me = SB.uid() || (typeof DB !== 'undefined' ? DB.session : null);
+      if (!me) return { ok: false, error: r.error || '' };
+      const q = await SB.select('highlight_items', 'select=position&highlight_id=eq.' + hid + '&order=position.desc&limit=1');
+      const pos = q.ok && q.rows && q.rows[0] ? (+q.rows[0].position || 0) + 1 : 0;
+      const row = { highlight_id: hid, user_id: me, story_id: sid, media_url: mediaUrl || null, text_content: String(caption || '') || null, position: pos };
+      let ins = await SB.insert('highlight_items', row);
+      if (!ins.ok) { delete row.text_content; delete row.position; ins = await SB.insert('highlight_items', row); }
+      return { ok: ins.ok, error: ins.ok ? '' : (ins.error || r.error || '') };
+    } catch (e) { return { ok: false, error: r.error || '' }; }
   }
   async function renameHighlight(hid, title) {
     const r = await SB.update('profile_highlights', 'id=eq.' + hid, { title: String(title || '').slice(0, 30) });

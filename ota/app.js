@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.51'
+  version: '5.99.52'
 };
 
 const TYPES = {
@@ -4243,8 +4243,9 @@ document.addEventListener('click', async (e) => {
   if (act === 'hl-open') { nav('#/hl-open/' + id); return; }
   if (act === 'hl-add') {
     const hid = id, sid2 = el.dataset.sid;
+    const st2 = (DB.stories || []).find(x => x.id === sid2) || (DB.myStoriesAll || []).find(x => x.id === sid2);
     if (typeof SYNC !== 'undefined' && SYNC.active()) {
-      SYNC.addStoryToHighlight(hid, sid2).then(function (r) {
+      SYNC.addStoryToHighlight(hid, sid2, st2 ? st2.media : '').then(function (r) {
         if (!r.ok) { toast(/close_friends/.test(r.error || '') ? 'قصص المقربين مش بتنفع في الهايلايت' : (/story_not_cleared/.test(r.error || '') ? 'القصة لسه بتتفحص' : 'مش عارف أضيف دلوقتي')); }
         else { toast('اتضافت'); nav('#/profile'); }
         return SYNC.pull(true);
@@ -4560,7 +4561,8 @@ document.addEventListener('submit', (e) => {
       if (!r.ok) { toast(/highlight_limit/.test(r.error || '') ? 'الحد الأقصى 10 هايلايتس' : 'مش عارف أعمل هايلايت دلوقتي'); return null; }
       const hid = r.row && r.row.id;
       if (!hid) return null;
-      return SYNC.addStoryToHighlight(hid, sid).then(function (r2) {
+      const st3 = (DB.stories || []).find(x => x.id === sid) || (DB.myStoriesAll || []).find(x => x.id === sid);
+      return SYNC.addStoryToHighlight(hid, sid, st3 ? st3.media : '', t).then(function (r2) {
         if (!r2.ok) { toast(/close_friends/.test(r2.error || '') ? 'قصص المقربين مش بتنفع في الهايلايت' : 'مش عارف أضيف القصة'); return null; }
         toast('اتعمل الهايلايت'); return SYNC.pull(true);
       });
