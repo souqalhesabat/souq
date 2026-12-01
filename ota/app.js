@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.59'
+  version: '5.99.60'
 };
 
 const TYPES = {
@@ -6677,15 +6677,19 @@ function ptrHide() {
   var sp = el.firstChild; if (sp) sp.style.transform = '';
 }
 function ptrRefresh() {
-  var jobs = [];
+  var first = null;
   try {
-    if (typeof SYNC !== 'undefined' && SYNC.active && SYNC.active()) {
-      if (SYNC.pull) jobs.push(SYNC.pull(true));
-      if (SYNC.pullChats) jobs.push(SYNC.pullChats());
-    }
+    if (typeof SYNC !== 'undefined' && SYNC.active && SYNC.active() && SYNC.pull) first = SYNC.pull(true);
   } catch (e) { }
-  var done = jobs.length ? Promise.all(jobs.map(function (p) { return p && p.catch ? p.catch(function () { }) : p; })) : new Promise(function (r) { setTimeout(r, 400); });
-  return done.then(function () { try { render._keepScroll = true; render(); } catch (e) { } });
+  var rest = function () {
+    try { if (typeof SYNC !== 'undefined' && SYNC.active && SYNC.active() && SYNC.pullChats) SYNC.pullChats(); } catch (e) { }
+    try { render._keepScroll = true; render(); } catch (e) { }
+  };
+  var fast = first && first.catch ? first.catch(function () { }) : new Promise(function (r) { setTimeout(r, 250); });
+  return fast.then(function () {
+    try { render._keepScroll = true; render(); } catch (e) { }
+    setTimeout(rest, 60);
+  });
 }
 function ptrStart() {
   if (_ptrS.run) return;
@@ -6694,11 +6698,10 @@ function ptrStart() {
   el.classList.add('on'); el.classList.add('spin');
   el.style.transform = 'translate(-50%,0)';
   var sp = el.firstChild; if (sp) sp.style.transform = '';
-  var t0 = Date.now();
-  ptrRefresh().then(function () {
-    var left = 520 - (Date.now() - t0); if (left < 0) left = 0;
-    setTimeout(function () { _ptrS.run = false; ptrHide(); }, left);
-  });
+  var t0 = Date.now(), done = false;
+  var fin = function () { if (done) return; done = true; _ptrS.run = false; ptrHide(); };
+  setTimeout(fin, 1000);
+  ptrRefresh().then(function () { var left = 300 - (Date.now() - t0); if (left < 0) left = 0; setTimeout(fin, left); });
 }
 document.addEventListener('touchstart', function (e) {
   if (e.touches.length !== 1 || _ptrS.run) return;
