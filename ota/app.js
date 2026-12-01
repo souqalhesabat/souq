@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.46'
+  version: '5.99.47'
 };
 
 const TYPES = {
@@ -5006,8 +5006,8 @@ function ovHtml(o, live, sid) { return '<div class="ov ov-' + o.t + '" data-oid=
 function storyStage(s, live) {
   const bg = STORY_BGS[s.bg] || STORY_BGS[0], f = SFILTERS[s.flt || 0][1];
   let media = '';
-  if (s.kind === 'video') media = '<video id="sv-video" playsinline data-mid="' + s.media + '" data-autoplay style="' + (f ? 'filter:' + f : '') + '"></video>';
-  else if (s.kind === 'image') media = '<img class="sg-m" src="' + s.media + '" alt="" style="' + (f ? 'filter:' + f : '') + '">';
+  if (s.kind === 'video') media = '<video id="sv-video" playsinline data-mid="' + s.media + '" data-autoplay style="' + (f ? 'filter:' + f + ';' : '') + mtCss(s.mt) + '"></video>';
+  else if (s.kind === 'image') media = '<img class="sg-m" src="' + s.media + '" alt="" style="' + (f ? 'filter:' + f + ';' : '') + mtCss(s.mt) + '">';
   else if (!(s.ov || []).length) media = '<div class="sv-text">' + esc(s.text) + '</div>';
   return '<div class="sv-stage" style="' + (s.kind === 'text' ? 'background:linear-gradient(160deg,' + bg[0] + ',' + bg[1] + ')' : '') + '">' + media +
     (s.draw ? '<img class="sg-draw" src="' + s.draw + '" alt="">' : '') +
@@ -5039,7 +5039,7 @@ function studioPick() {
     '<div class="sp-tabs"><button class="on" data-sa="gal">قصة</button><button data-sa="text"><i>Aa</i> نص</button></div></div>';
 }
 function studioStart(kind, media, file) {
-  Object.assign(SED, { kind, media: media || '', file: file || null, ov: [], strokes: [], flt: 0, bg: 0, tool: '', sel: null });
+  Object.assign(SED, { mt: null, kind, media: media || '', file: file || null, ov: [], strokes: [], flt: 0, bg: 0, tool: '', sel: null });
   studioEdit();
   if (kind === 'text') studioTextDlg(null);
 }
@@ -5047,7 +5047,9 @@ function audChip() {
   const S = SED; if (!S || !S.audioFile) return '';
   return '<div class="se-aud"><span>' + ICO.music + '</span><em>' + esc(S.audioName || 'موسيقى') + '</em><button data-sa="audx" aria-label="شيل الصوت">' + ICO.close + '</button></div>';
 }
+function mtCss(mt) { return mt ? 'transform:translate(' + mt.x + '%,' + mt.y + '%) scale(' + mt.s + ') rotate(' + mt.r + 'deg);' : ''; }
 function studioVidInit() {
+  studioDrawRedraw();
   const v = document.getElementById('seVid'), S = SED; if (!v || !S) return;
   v.muted = !!S.vmute; v.volume = 1;
   const p = v.play(); if (p && p.catch) p.catch(() => { v.muted = true; S.vmute = true; const b = document.getElementById('seMute'); if (b) b.innerHTML = ICO.volOff; v.play().catch(() => { }); });
@@ -5056,13 +5058,13 @@ function studioEdit() {
   setTimeout(studioVidInit, 60);
   const r = studioRoot(), S = SED;
   const bg = STORY_BGS[S.bg] || STORY_BGS[0], f = SFILTERS[S.flt][1];
-  const med = S.kind === 'image' ? '<img class="sg-m" src="' + S.media + '" alt="" style="' + (f ? 'filter:' + f : '') + '">' : S.kind === 'video' ? '<video class="sg-m" id="seVid" src="' + S.objUrl + '" autoplay loop playsinline style="' + (f ? 'filter:' + f : '') + '"></video>' : '';
+  const med = S.kind === 'image' ? '<img class="sg-m" src="' + S.media + '" alt="" style="' + (f ? 'filter:' + f + ';' : '') + mtCss(S.mt) + '">' : S.kind === 'video' ? '<video class="sg-m" id="seVid" src="' + S.objUrl + '" autoplay loop playsinline style="' + (f ? 'filter:' + f + ';' : '') + mtCss(S.mt) + '"></video>' : '';
   r.innerHTML = '<div class="sed-edit">' +
     '<div class="se-top"><button class="se-b" data-sa="close" aria-label="إغلاق">' + ICO.close + '</button>' +
       (S.queue.length ? '<span class="se-q">' + (S.total - S.queue.length) + ' / ' + S.total + '</span>' : '<span></span>') +
       (S.kind === 'video' ? '<button class="se-b" id="seMute" data-sa="vmute" aria-label="الصوت">' + (S.vmute ? ICO.volOff : ICO.volOn) + '</button>' : '') + (S.kind === 'text' ? '<button class="se-b" data-sa="bg" aria-label="لون الخلفية"><i class="bgdot" style="background:linear-gradient(135deg,' + bg[0] + ',' + bg[1] + ')"></i></button>' : '<span></span>') + '</div>' +
     '<div class="se-mid"><div class="se-stage" id="seStage" style="' + (S.kind === 'text' ? 'background:linear-gradient(160deg,' + bg[0] + ',' + bg[1] + ')' : '') + '">' + med +
-      '<canvas id="seDraw" width="540" height="960"></canvas>' +
+      '<canvas id="seDraw" class="' + (S.tool === 'draw' ? 'on' : '') + '" width="540" height="960"></canvas>' +
       '<div id="seOv">' + S.ov.map(o => ovHtml(o, false)).join('') + '</div>' +
       '<div class="se-trash" id="seTrash">' + ICO.close + '</div></div>' +
     '<div class="se-tools">' +
@@ -5140,8 +5142,9 @@ function studioPublish(aud) {
   if (texts.trim() && modCheck(texts)) { violation('insult', 'القصة', texts); return; }
   if (aud === 'cf' && !(m.cf || []).length) { toast('ضيف أصدقاء مقربين الأول (زر الشخص)'); studioCfDlg(); return; }
   if (S.kind === 'text' && !S.ov.length && !S.audioFile) { toast('اكتب حاجة الأول'); return; }
+  studioDrawRedraw();
   const draw = S.strokes.length ? document.getElementById('seDraw').toDataURL('image/png') : '';
-  const base = { id: uid('s'), userId: m.id, kind: S.kind, media: S.media || '', text: '', bg: S.bg, flt: S.flt, aud: aud, audience: S.pub || 'followers', ov: S.ov, draw: draw, likes: [], views: [], createdAt: now() };
+  const base = { id: uid('s'), userId: m.id, kind: S.kind, mt: (S.kind !== 'text' && S.mt) ? S.mt : undefined, media: S.media || '', text: '', bg: S.bg, flt: S.flt, aud: aud, audience: S.pub || 'followers', ov: S.ov, draw: draw, likes: [], views: [], createdAt: now() };
   const done = () => {
     DB.stories = DB.stories || []; DB.stories.push(base); save();
     if (S.queue.length) { toast('اتنشرت ✅ — الصورة اللي بعدها'); studioNext(); }
@@ -5239,7 +5242,16 @@ document.addEventListener('input', e => { if (e.target.id === 'mQ') studioMentio
       const p = [(t.clientX - r.left) / r.width * c.width, (t.clientY - r.top) / r.height * c.height];
       SED.strokes.push({ c: SED.color, z: SED.size, p: [p] }); g = { draw: true }; studioDrawRedraw(); e.preventDefault(); return;
     }
-    const ovEl = e.target.closest && e.target.closest('#seOv .ov'); if (!ovEl) return;
+    if (g && g.media && e.touches.length === 2) { const a = e.touches[0], b = e.touches[1], mt = SED.mt || { x: 0, y: 0, s: 1, r: 0 }; g = { media: true, el: g.el, pinch: true, d0: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, a0: Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX), s0: mt.s, r0: mt.r }; e.preventDefault(); return; }
+    const ovEl = e.target.closest && e.target.closest('#seOv .ov');
+    if (!ovEl && SED.tool !== 'draw' && (SED.kind === 'image' || SED.kind === 'video') && e.target.closest && e.target.closest('#seStage')) {
+      const mel = st.querySelector('.sg-m'); if (!mel) return;
+      SED.mt = SED.mt || { x: 0, y: 0, s: 1, r: 0 };
+      if (e.touches.length === 2) { const a = e.touches[0], b = e.touches[1]; g = { media: true, el: mel, pinch: true, d0: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, a0: Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX), s0: SED.mt.s, r0: SED.mt.r }; }
+      else { const rr = st.getBoundingClientRect(); g = { media: true, el: mel, x0: e.touches[0].clientX, y0: e.touches[0].clientY, mx: SED.mt.x, my: SED.mt.y, w: rr.width, h: rr.height }; }
+      e.preventDefault(); return;
+    }
+    if (!ovEl) return;
     const o = SED.ov.find(x => x.id === ovEl.dataset.oid); if (!o) return;
     if (e.touches.length === 2) {
       const a = e.touches[0], b = e.touches[1];
@@ -5249,6 +5261,12 @@ document.addEventListener('input', e => { if (e.target.id === 'mQ') studioMentio
   }, { passive: false });
   document.addEventListener('touchmove', e => {
     if (!g || !SED) return; const st = stage(); if (!st) return;
+    if (g.media) {
+      e.preventDefault(); const mt = SED.mt;
+      if (e.touches.length === 2 && g.pinch) { const a = e.touches[0], b = e.touches[1]; mt.s = Math.max(.5, Math.min(5, g.s0 * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / g.d0)); mt.r = Math.round(g.r0 + (Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX) - g.a0) * 180 / Math.PI); }
+      else if (e.touches.length === 1 && !g.pinch) { mt.x = Math.round((g.mx + (e.touches[0].clientX - g.x0) / g.w * 100) * 10) / 10; mt.y = Math.round((g.my + (e.touches[0].clientY - g.y0) / g.h * 100) * 10) / 10; }
+      g.el.style.transform = 'translate(' + mt.x + '%,' + mt.y + '%) scale(' + mt.s + ') rotate(' + mt.r + 'deg)'; return;
+    }
     if (g.draw) { const c = document.getElementById('seDraw'), r = c.getBoundingClientRect(), t = e.touches[0]; SED.strokes[SED.strokes.length - 1].p.push([(t.clientX - r.left) / r.width * c.width, (t.clientY - r.top) / r.height * c.height]); studioDrawRedraw(); e.preventDefault(); return; }
     e.preventDefault();
     if (g.pinch && e.touches.length === 2) {
@@ -5269,7 +5287,7 @@ document.addEventListener('input', e => { if (e.target.id === 'mQ') studioMentio
     if (!g || !SED) return;
     if (e.touches.length) return;
     const tr = document.getElementById('seTrash'); if (tr) tr.classList.remove('show', 'hot');
-    if (g.draw) { g = null; return; }
+    if (g.draw || g.media) { g = null; return; }
     if (g.o && g.moved && g.o.y > 88) { SED.ov.splice(SED.ov.indexOf(g.o), 1); g.el.remove(); }
     else if (g.o && !g.moved && !g.pinch && Date.now() - g.t0 < 350 && g.o.t === 'text') studioTextDlg(g.o.id);
     g = null;
