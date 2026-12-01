@@ -6483,7 +6483,8 @@ function updCheck(force) {
       if (!j) return;
       const nat = nativeCode();
       const apk = j.apk || null, web = j.web || null;
-      if (apk && nat > 0 && +apk.code > nat && nat < 59956) {
+      const inApp = !!window.SouqNative;
+      if (apk && inApp && (nat === 0 || (+apk.code > nat && nat < 59956))) {
         if (!UI.updApk || +UI.updApk.code !== +apk.code) {
           UI.updApk = apk; UI.updForce = true; UI.updBusy = false;
           try { render._keepScroll = true; render(); } catch (e) { }
