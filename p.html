@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07090d">
+<title>سوق الحسابات</title>
+<style>
+  :root { --bg:#07090d; --card:#0e1218; --line:#1c2532; --txt:#e7edf6; --dim:#8c99ad; --acc:#3d7bfd; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--txt); }
+  body { font-family: -apple-system, "SF Arabic", "Segoe UI", Tahoma, "Noto Naskh Arabic", Arial, sans-serif; font-size:15px; line-height:1.6; padding-bottom: 34px; }
+  a { color: var(--acc); text-decoration: none; }
+  .hd { position: sticky; top:0; z-index:5; background: rgba(7,9,13,.92); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom:1px solid var(--line); padding: 12px 16px; font-weight:700; font-size:15px; display:flex; align-items:center; gap:8px; }
+  .hd i { width:7px; height:7px; border-radius:50%; background:var(--acc); display:inline-block; }
+  main { padding: 14px 14px 0; max-width: 640px; margin: 0 auto; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:12px; }
+  .who { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .av { width:40px; height:40px; border-radius:50%; background:#182131; display:grid; place-items:center; overflow:hidden; font-weight:700; color:#9fb4d4; flex:none; }
+  .av img { width:100%; height:100%; object-fit:cover; }
+  .nm { font-weight:700; font-size:14px; }
+  .un { color:var(--dim); font-size:12.5px; direction:ltr; text-align:right; }
+  .vf { color:var(--acc); font-size:12px; }
+  .ttl { font-weight:700; font-size:16.5px; margin:2px 0 6px; }
+  .bd { color:#cfd8e6; white-space:pre-wrap; word-break:break-word; }
+  .pr { display:inline-block; margin-top:10px; background:#131c2b; border:1px solid var(--line); color:#cfe0ff; border-radius:10px; padding:5px 11px; font-size:13.5px; font-weight:700; }
+  .im { display:block; width:100%; border-radius:12px; margin-top:10px; background:#101720; }
+  .dt { color:var(--dim); font-size:12px; margin-top:10px; }
+  .acts { max-width:640px; margin: 4px auto 0; padding: 0 14px; display:flex; flex-direction:column; gap:9px; }
+  .btn { display:block; text-align:center; padding:13px 16px; border-radius:13px; font-weight:700; font-size:14.5px; border:1px solid var(--line); color:var(--txt); background:#111823; }
+  .btn.p { background: var(--acc); border-color: var(--acc); color:#fff; }
+  .msg { color:var(--dim); text-align:center; padding: 26px 8px; font-size:14px; }
+  .sk { height: 96px; background: linear-gradient(90deg,#0e1218,#141c28,#0e1218); background-size:200% 100%; animation: sk 1.2s linear infinite; }
+  @keyframes sk { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+  .ft { text-align:center; color:#5f6b7d; font-size:11.5px; margin-top:18px; }
+  .list a.row { display:flex; gap:10px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); color:var(--txt); }
+  .list a.row:last-child { border-bottom:0; }
+  .list .row img { width:52px; height:52px; border-radius:10px; object-fit:cover; background:#101720; flex:none; }
+  .list .row b { font-weight:700; font-size:13.5px; display:block; }
+  .list .row span { color:var(--dim); font-size:12px; }
+  .bn { width:100%; height:110px; border-radius:14px; object-fit:cover; background:#101720; margin-bottom:10px; display:block; }
+</style>
+</head>
+<body>
+<div class="hd"><i></i>سوق الحسابات</div>
+<main id="app"><div class="card sk"></div><div class="card sk"></div></main>
+<div class="acts" id="acts"></div>
+<div class="ft" id="ft"></div>
+<script>
+(function () {
+  'use strict';
+  /* ===== إعدادات — قيمة واحدة للتغيير ===== */
+  var SB_URL = 'https://dcacjzxkhcizjcuvawkf.supabase.co';
+  var SB_KEY = 'sb_publishable_8qiuarvCLLeUrTrDDBQ4tA_VTeBHRvK';
+  var STORE_URL = 'https://gofile.io/d/CrrAxSrd';   /* مكان تحميل التطبيق (أندرويد) */
+  var SCHEME = 'souq://';
+
+  var app = document.getElementById('app'), acts = document.getElementById('acts'), ft = document.getElementById('ft');
+  var qs = function (k) { var m = new RegExp('[?&]' + k + '=([^&#]*)').exec(location.search + '&' + location.hash); return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : ''; };
+  var kind = (qs('t') || 'post').toLowerCase();
+  var key = qs('id') || qs('p') || '';
+  if (!key) { var seg = location.pathname.split('/').filter(Boolean); if (seg.length && seg[seg.length - 1] !== 'p' && seg[seg.length - 1] !== 'p.html') key = seg[seg.length - 1]; }
+  var ua = navigator.userAgent || '';
+  var isAndroid = /Android/i.test(ua);
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+  function el(tag, cls, html) { var d = document.createElement(tag); if (cls) d.className = cls; if (html != null) d.innerHTML = html; return d; }
+  function av(p) {
+    if (p && p.photo) return '<span class="av"><img src="' + esc(p.photo) + '" alt=""></span>';
+    var n = (p && p.name) ? p.name.trim().charAt(0) : '؟';
+    return '<span class="av">' + esc(n) + '</span>';
+  }
+  function money(v) { if (v == null || v === '') return ''; var n = Number(String(v).replace(/[^\d.]/g, '')); return isFinite(n) && n > 0 ? n.toLocaleString('ar-EG') : String(v); }
+  function when(t) { try { var d = new Date(t); if (isNaN(d.getTime())) return ''; return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return ''; } }
+
+  function openApp() {
+    var path = kind === 'profile' ? ('u/' + encodeURIComponent(key)) : (kind === 'story' ? ('u/' + encodeURIComponent(key)) : ('post/' + encodeURIComponent(key)));
+    location.href = SCHEME + path;
+  }
+
+  function route(kind, key) {
+    if (kind === 'profile') return 'u/' + encodeURIComponent(key);
+    if (kind === 'story') return 'u/' + encodeURIComponent(key);
+    return 'post/' + encodeURIComponent(key);
+  }
+  function storeLink() {
+    if (!STORE_URL) return '';
+    var ref = SCHEME + route(kind, key);
+    if (STORE_URL.indexOf('play.google.com') >= 0) return STORE_URL + (STORE_URL.indexOf('?') >= 0 ? '&' : '?') + 'referrer=' + encodeURIComponent(ref);
+    return STORE_URL;
+  }
+  /* أندرويد: نجرب نفتح التطبيق، ولو مش متسطب بنروح للمتجر على طول — مفيش صفحة محتوى في النص */
+  function androidGo() {
+    var done = false;
+    var go = function () { if (done) return; done = true; var u = storeLink(); if (u) location.replace(u); else fail('نزّل التطبيق عشان تشوف البوست.'); };
+    var vis = function () { if (document.hidden) { done = true; } };
+    document.addEventListener('visibilitychange', vis);
+    window.addEventListener('pagehide', vis);
+    try { location.href = SCHEME + route(kind, key); } catch (e) { }
+    setTimeout(go, 1100);
+  }
+  function buttons(hasContent) {
+    acts.innerHTML = '';
+    if (!isAndroid && hasContent) { var b3 = el('a', 'btn', 'سوق الحسابات'); b3.href = 'index.html#/feed'; acts.appendChild(b3); }
+  }
+  function renderMinimal(d) {
+    app.innerHTML = '<div class="card"><div class="msg">' + esc('سوق الحسابات — التطبيق لأندرويد.') + '</div></div>';
+    buttons(false);
+  }
+  function fail(msg) {
+    app.innerHTML = '<div class="card"><div class="msg">' + esc(msg || 'المحتوى ده مش متاح.') + '</div></div>';
+    buttons(false);
+  }
+
+  if (!key) { fail('اللينك ناقص.'); ft.textContent = 'سوق الحسابات'; return; }
+  if (isAndroid) { androidGo(); ft.textContent = 'سوق الحسابات'; return; }
+  var xhr = new XMLHttpRequest();
+  xhr.open('POST', SB_URL + '/rest/v1/rpc/public_item', true);
+  xhr.setRequestHeader('apikey', SB_KEY);
+  xhr.setRequestHeader('Content-Type', 'application/json');
+  xhr.timeout = 12000;
+  xhr.onload = function () {
+    var d = null;
+    try { d = JSON.parse(xhr.responseText); } catch (e) { d = null; }
+    if (xhr.status >= 200 && xhr.status < 300 && d && d.ok) {
+      renderMinimal(d);
+      document.title = (d.title || d.name || 'سوق الحسابات') + ' — سوق الحسابات';
+    } else if (xhr.status >= 200 && xhr.status < 300) {
+      fail('البوست مش موجود أو اتشال.');
+    } else {
+      fail('مش قادر أعرض المحتوى دلوقتي.');
+    }
+  };
+  xhr.onerror = xhr.ontimeout = function () { fail('مش قادر أعرض المحتوى دلوقتي.'); };
+  xhr.send(JSON.stringify({ p_kind: kind, p_key: key }));
+  ft.textContent = 'سوق الحسابات';
+})();
+</script>
+</body>
+</html>
