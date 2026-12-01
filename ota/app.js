@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.45'
+  version: '5.99.46'
 };
 
 const TYPES = {
@@ -1931,6 +1931,7 @@ function storyViewer() {
     '<div class="sv-top">' +
       '<div class="sv-bars">' + ss.map((x, i) => '<span class="sv-bar"><i class="' + (i < UI.storyIdx ? 'done' : i === UI.storyIdx ? 'on' : '') + '"></i></span>').join('') + '</div>' +
       '<div class="sv-head"><a href="#/profile/' + u.id + '" class="avlink sv-prof">' + avatar(u, 'xs') + '<span class="sv-nm">' + esc(u.username || u.name) + '</span></a><span class="sv-tm">' + timeAgo(s.createdAt) + '</span><span class="spacer"></span>' +
+      (s.kind === 'video' ? '<button class="sv-x" id="svMute" data-act="sv-mute" aria-label="الصوت">' + (UI.svMuted ? ICO.volOff : ICO.volOn) + '</button>' : '') +
       (m ? '<button class="sv-x" data-act="sv-menu" data-id="' + s.id + '" aria-label="خيارات القصة">' + ICO.more + '</button>' : '') +
       '<button class="sv-x" data-act="story-close" aria-label="قفل">' + ICO.close + '</button></div>' +
     '</div>' +
@@ -2017,7 +2018,8 @@ function armStory() {
   const v = document.getElementById('sv-video');
   if (v) {
     v.onended = () => { if (UI.storyUser) stepStory(1); };
-    const tryPlay = () => v.play().catch(() => { v.muted = true; v.play().catch(() => { }); });
+    v.muted = !!UI.svMuted; v.volume = 1;
+    const tryPlay = () => v.play().catch(() => { v.muted = true; UI.svMuted = true; const mb = document.getElementById('svMute'); if (mb) mb.innerHTML = ICO.volOff; v.play().catch(() => { }); });
     if (v.readyState >= 2) tryPlay(); else v.onloadeddata = tryPlay;
     return;
   }
@@ -4090,6 +4092,7 @@ document.addEventListener('click', async (e) => {
   if (act === 'middleman') { nav('#/middleman/' + id); return; }
 
 
+  if (act === 'sv-mute') { UI.svMuted = !UI.svMuted; const v = document.getElementById('sv-video'); if (v) { v.muted = !!UI.svMuted; v.volume = 1; if (v.paused && !UI.svPause) v.play().catch(() => { }); } el.innerHTML = UI.svMuted ? ICO.volOff : ICO.volOn; return; }
   if (act === 'perms-done') { try { if (UI.permsAsk) localStorage.setItem('souq_permask_' + UI.permsAsk, '1'); } catch (x) { } UI.permsAsk = null; render._keepScroll = true; render(); return; }
   if (act === 'pa-notif') { try { SouqNative.askNotif(); } catch (e) { } setTimeout(function () { render._keepScroll = true; render(); }, 4000); return; }
   if (act === 'pa-loc') { try { SouqNative.askLoc(); } catch (e) { } let n = 0; const iv = setInterval(function () { n++; let g = false; try { g = SouqNative.locStatus() === 'granted'; } catch (e) { } if (g) { clearInterval(iv); geoSync(true); render._keepScroll = true; render(); } else if (n > 40) clearInterval(iv); }, 1500); return; }
@@ -5044,14 +5047,20 @@ function audChip() {
   const S = SED; if (!S || !S.audioFile) return '';
   return '<div class="se-aud"><span>' + ICO.music + '</span><em>' + esc(S.audioName || 'موسيقى') + '</em><button data-sa="audx" aria-label="شيل الصوت">' + ICO.close + '</button></div>';
 }
+function studioVidInit() {
+  const v = document.getElementById('seVid'), S = SED; if (!v || !S) return;
+  v.muted = !!S.vmute; v.volume = 1;
+  const p = v.play(); if (p && p.catch) p.catch(() => { v.muted = true; S.vmute = true; const b = document.getElementById('seMute'); if (b) b.innerHTML = ICO.volOff; v.play().catch(() => { }); });
+}
 function studioEdit() {
+  setTimeout(studioVidInit, 60);
   const r = studioRoot(), S = SED;
   const bg = STORY_BGS[S.bg] || STORY_BGS[0], f = SFILTERS[S.flt][1];
-  const med = S.kind === 'image' ? '<img class="sg-m" src="' + S.media + '" alt="" style="' + (f ? 'filter:' + f : '') + '">' : S.kind === 'video' ? '<video class="sg-m" src="' + S.objUrl + '" autoplay loop muted playsinline style="' + (f ? 'filter:' + f : '') + '"></video>' : '';
+  const med = S.kind === 'image' ? '<img class="sg-m" src="' + S.media + '" alt="" style="' + (f ? 'filter:' + f : '') + '">' : S.kind === 'video' ? '<video class="sg-m" id="seVid" src="' + S.objUrl + '" autoplay loop playsinline style="' + (f ? 'filter:' + f : '') + '"></video>' : '';
   r.innerHTML = '<div class="sed-edit">' +
     '<div class="se-top"><button class="se-b" data-sa="close" aria-label="إغلاق">' + ICO.close + '</button>' +
       (S.queue.length ? '<span class="se-q">' + (S.total - S.queue.length) + ' / ' + S.total + '</span>' : '<span></span>') +
-      (S.kind === 'text' ? '<button class="se-b" data-sa="bg" aria-label="لون الخلفية"><i class="bgdot" style="background:linear-gradient(135deg,' + bg[0] + ',' + bg[1] + ')"></i></button>' : '<span></span>') + '</div>' +
+      (S.kind === 'video' ? '<button class="se-b" id="seMute" data-sa="vmute" aria-label="الصوت">' + (S.vmute ? ICO.volOff : ICO.volOn) + '</button>' : '') + (S.kind === 'text' ? '<button class="se-b" data-sa="bg" aria-label="لون الخلفية"><i class="bgdot" style="background:linear-gradient(135deg,' + bg[0] + ',' + bg[1] + ')"></i></button>' : '<span></span>') + '</div>' +
     '<div class="se-mid"><div class="se-stage" id="seStage" style="' + (S.kind === 'text' ? 'background:linear-gradient(160deg,' + bg[0] + ',' + bg[1] + ')' : '') + '">' + med +
       '<canvas id="seDraw" width="540" height="960"></canvas>' +
       '<div id="seOv">' + S.ov.map(o => ovHtml(o, false)).join('') + '</div>' +
@@ -5213,6 +5222,7 @@ document.addEventListener('click', e => {
   if (a === 'cfedit') { studioCfDlg(); return; }
   if (a === 'cft') { const u = el.dataset.u; m.cf = m.cf || []; const i = m.cf.indexOf(u); if (i >= 0) m.cf.splice(i, 1); else m.cf.push(u); save(); el.classList.toggle('on', i < 0); return; }
   if (a === 'audt') { S.pub = S.pub === 'public' ? 'followers' : 'public'; el.textContent = S.pub === 'public' ? 'للكل' : 'للمتابعين'; return; }
+  if (a === 'vmute') { S.vmute = !S.vmute; const v = document.getElementById('seVid'); if (v) { v.muted = !!S.vmute; v.volume = 1; v.play().catch(() => { }); } el.innerHTML = S.vmute ? ICO.volOff : ICO.volOn; return; }
   if (a === 'pub') { studioPublish(el.dataset.a); return; }
 }, true);
 document.addEventListener('input', e => { if (e.target.id === 'mQ') studioMentionDlg(e.target.value); });
