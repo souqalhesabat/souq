@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.70'
+  version: '5.99.71'
 };
 
 const TYPES = {
@@ -604,11 +604,20 @@ function adminChips() {
 function isBlockedPair(a, b) { return (DB.blocks || []).some(x => (x.by === a && x.userId === b) || (x.by === b && x.userId === a)); }
 function iBlocked(uid2) { const m = me(); return !!(m && (DB.blocks || []).some(x => x.by === m.id && x.userId === uid2)); }
 function iMuted(uid2) { const m = me(); return !!(m && (DB.mutes || []).some(x => x.by === m.id && x.userId === uid2)); }
+function followsUser(uid2) { const m = me(); return !!(m && (DB.follows || []).some(f => f.userId === uid2 && f.followerId === m.id)); }
+function isPrivateLocked(u) {
+  const m = me();
+  if (!u || !u.private) return false;
+  if (m && m.id === u.id) return false;
+  if (m && isFriend(m.id, u.id)) return false;
+  return !followsUser(u.id);
+}
 function canSee(p, forFeed) {
   const m = me();
   if (m && p.authorId === m.id) return true;
   if (user(p.authorId).banned) return false;
   if (m && isBlockedPair(m.id, p.authorId)) return false;
+  if (isPrivateLocked(user(p.authorId))) return false;
   if (forFeed && iMuted(p.authorId)) return false;
   if (p.privacy === 'followers') return !!(m && (DB.follows || []).some(f => f.userId === p.authorId && f.followerId === m.id));
   return true;
@@ -2323,6 +2332,7 @@ function armStory() {
 function viewPost(id) {
   const p = DB.posts.find(x => x.id === id);
   if (!p) return '<div class="wrap"><div class="card empty">البوست مش موجود أو اتحذف.</div></div>';
+  if (p.status === 'approved' && !canSee(p)) { const au = user(p.authorId) || {}; return '<div class="wrap"><a href="#/feed" class="backlink">' + ICO.back + ' رجوع للسوق</a><div class="card empty"><div class="big">' + ICO.lock + '</div><b>الحساب ده خاص</b><p class="sub">' + esc(au.name || '') + '</p><p class="sub">متابعينه بس هما اللي بيشوفوا البوست ده.</p></div></div>'; }
   const u = user(p.authorId), m = me(), t = TYPES[p.type] || TYPES.sell;
   const liked = m && DB.likes.some(l => l.postId === p.id && l.userId === m.id);
   const cs = commentsOf(p.id), avg = avgRating(u.id);
@@ -2684,6 +2694,13 @@ function viewProfile(id, list) {
         '<a href="#/profile/' + x.id + '" class="btn btn-ghost btn-sm">البروفايل</a></div>').join('') + '</div>'
         : '<div class="card empty">مفيش حد هنا لسه.</div>') +
       '</div>';
+  }
+  if (!isMe && isPrivateLocked(u)) {
+    return '<div class="wrap" style="padding-top:16px"><a href="#/feed" class="backlink">' + ICO.back + ' رجوع</a>' +
+      '<div class="card empty"><div class="big">' + ICO.lock + '</div><b>الحساب ده خاص</b>' +
+      '<p class="sub">' + esc(u.name || '') + (u.username ? ' · @' + esc(u.username) : '') + '</p>' +
+      '<p class="sub">متابعينه بس هما اللي بيشوفوا البوستات والقصص.</p>' +
+      '<div style="margin-top:10px">' + followBtn(u, m) + '</div></div></div>';
   }
   const ps = DB.posts.filter(p => p.authorId === u.id).filter(p => p.status === 'approved' || isMe).sort((a, b) => (b.pinnedAt || 0) - (a.pinnedAt || 0) || b.createdAt - a.createdAt);
   const avg = avgRating(u.id), lv = levelOf(u.id), nextTh = nextLevelAt(u.id), rc = ratingsOf(u.id).length;
@@ -5452,12 +5469,17 @@ var SED = null;
 
 function canSeeStory(s) {
   const m = me();
+  if (isPrivateLocked(user(s.userId))) return false;
   if (m && s.userId !== m.id) {
     if ((s.hidden || []).indexOf(m.id) >= 0) return false;
     if ((DB.mutedStories || []).indexOf(s.userId) >= 0) return false;
   }
-  if (s.aud !== 'cf') return true;
   if (m && s.userId === m.id) return true;
+  if (s.audience === 'followers' && !s.remote) {
+    if (!m) return false;
+    if (!followsUser(s.userId) && !isFriend(m.id, s.userId)) return false;
+  }
+  if (s.aud !== 'cf') return true;
   if (s.remote) return true; /* السيرفر بيفرض الجمهور */
   const a = user(s.userId);
   return !!(m && a && (a.cf || []).indexOf(m.id) >= 0);
