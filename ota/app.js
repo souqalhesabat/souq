@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.71'
+  version: '5.99.72'
 };
 
 const TYPES = {
@@ -2700,7 +2700,7 @@ function viewProfile(id, list) {
       '<div class="card empty"><div class="big">' + ICO.lock + '</div><b>الحساب ده خاص</b>' +
       '<p class="sub">' + esc(u.name || '') + (u.username ? ' · @' + esc(u.username) : '') + '</p>' +
       '<p class="sub">متابعينه بس هما اللي بيشوفوا البوستات والقصص.</p>' +
-      '<div style="margin-top:10px">' + followBtn(u, m) + '</div></div></div>';
+      '<div style="margin-top:10px">' + followBtn(u, m).replace('<span class="psep">·</span>', '') + '</div></div></div>';
   }
   const ps = DB.posts.filter(p => p.authorId === u.id).filter(p => p.status === 'approved' || isMe).sort((a, b) => (b.pinnedAt || 0) - (a.pinnedAt || 0) || b.createdAt - a.createdAt);
   const avg = avgRating(u.id), lv = levelOf(u.id), nextTh = nextLevelAt(u.id), rc = ratingsOf(u.id).length;
