@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.72'
+  version: '5.99.73'
 };
 
 const TYPES = {
@@ -715,7 +715,7 @@ function toast(msg) {
   el.textContent = t0; el.hidden = false;
   clearTimeout(toast._t); toast._t = setTimeout(() => { el.hidden = true; }, 2600);
 }
-function avatar(u, cls) {
+function avatar(u, cls, showCrown) {
   let inner;
   if (u.photo) inner = '<div class="avatar ' + (cls || '') + '"><img src="' + u.photo + '" alt=""></div>';
   else {
@@ -724,7 +724,9 @@ function avatar(u, cls) {
     inner = '<div class="avatar ' + (cls || '') + '" style="--h:' + hue + '">' + esc(n) + '</div>';
   }
   if (!isOwner(u)) return inner;
-  /* إطار صاحب التطبيق — من is_admin بتاع السيرفر بس */
+  /* إطار صاحب التطبيق — من is_admin بتاع السيرفر بس، ويظهر لصاحب الحساب نفسه على بروفايله فقط */
+  const _m = me();
+  if (!(showCrown === true && _m && _m.id === u.id)) return inner;
   return '<span class="av-own">' + inner + '<span class="av-crown">' + ICO.crown + '</span></span>';
 }
 var SCROLL_MEM = {};
@@ -2711,8 +2713,8 @@ function viewProfile(id, list) {
   const taggedPs = u.username ? DB.posts.filter(p => (p.status === 'approved' || isMe) && p.authorId !== u.id && p.body && p.body.toLowerCase().indexOf('@' + u.username.toLowerCase()) >= 0).sort((a, b) => b.createdAt - a.createdAt) : [];
   const shown = UI.profileTab === 'social' ? socialPs : UI.profileTab === 'tagged' ? taggedPs : marketPs;
   const pAvatar = hasStories
-    ? '<button class="p-av ring' + (storySeen(u.id) ? ' seen' : '') + '" data-act="story-open" data-id="' + u.id + '" aria-label="القصة">' + avatar(u) + '</button>'
-    : '<div class="p-av">' + avatar(u) + '</div>';
+    ? '<button class="p-av ring' + (storySeen(u.id) ? ' seen' : '') + '" data-act="story-open" data-id="' + u.id + '" aria-label="القصة">' + avatar(u, '', true) + '</button>'
+    : '<div class="p-av">' + avatar(u, '', true) + '</div>';
   const avBlock = isMe
     ? '<div class="p-avw">' + pAvatar + '<button class="add-badge" data-act="story-new" aria-label="أضف قصة">' + ICO.plus + '</button></div>'
     : pAvatar;
