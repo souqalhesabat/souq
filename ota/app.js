@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.73'
+  version: '5.99.74'
 };
 
 const TYPES = {
@@ -835,7 +835,6 @@ function actionBar(p) {
     '<button class="pa' + (mr ? ' on' : '') + '" data-act="like" data-id="' + p.id + '" aria-label="حبيته">' + likeIco(p.id) + '<span class="cnt">' + (lk || '') + '</span></button>' +
     '<button class="pa" data-act="comments" data-id="' + p.id + '" aria-label="تعليق">' + ICO.comment + '<span class="cnt">' + (cm || '') + '</span></button>' +
     '<button class="pa" data-act="share" data-id="' + p.id + '" aria-label="مشاركة">' + ICO.share + '</button>' +
-    (isMine ? '' : '<button class="pa" data-act="dm" data-id="' + p.id + '" aria-label="تواصل">' + ICO.send + '<span>تواصل</span></button>') +
     '<span class="pa-sp"></span>' +
     '<button class="pa sv' + (sv ? ' on' : '') + '" data-act="save-post" data-id="' + p.id + '" aria-label="حفظ">' + (sv ? ICO.bookmarkOn : ICO.bookmark) + '</button>' +
   '</div>';
@@ -2356,11 +2355,10 @@ function viewPost(id) {
     '</article>' +
     '<div class="cta-row">' +
       (p.authorId === (m && m.id) ? '' : '<button class="btn btn-primary btn-block pd-main" data-act="dm" data-id="' + p.id + '">' + ICO.send + ' كلّم صاحب البوست</button>') +
-      '<div class="pd-grid">' +
-      (p.fb ? '<a class="pd-b" target="_blank" rel="noopener" href="' + esc(p.fb) + '"><span>فيسبوك</span></a>' : '') +
-      (p.authorId === (m && m.id) ? '' : '<button class="pd-b" data-act="middleman" data-id="' + p.id + '">' + ICO.shield + '<span>وسيط</span></button>' +
-        '<button class="pd-b dim" data-act="report" data-id="' + p.id + '"><span>إبلاغ</span></button>') +
-      '</div>' +
+      (p.fb
+        ? '<div class="pd-grid"><a class="pd-b" target="_blank" rel="noopener" href="' + esc(p.fb) + '"><span>فيسبوك</span></a>' +
+          (p.authorId === (m && m.id) ? '' : '<button class="pd-b dim" data-act="report" data-id="' + p.id + '"><span>إبلاغ</span></button>') + '</div>'
+        : (p.authorId === (m && m.id) ? '' : '<button class="btn btn-ghost btn-block pd-b dim" data-act="report" data-id="' + p.id + '"><span>إبلاغ</span></button>')) +
     '</div>' +
     '<div class="section">' + (cs.length ? '<div class="section-head"><h3>الكومنتات (' + cs.length + ')</h3></div>' : '') +
       '<div class="card">' +
