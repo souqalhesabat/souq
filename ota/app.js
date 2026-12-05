@@ -14,7 +14,7 @@ const APP = {
   ownerUsername: 'adhamhamdy1',
   /* تسجيل/استرجاع بكود إيميل — مقفول لحد ما الباك إند يأكد إن الإرسال شغّال. يتفتح بسطر واحد: otp: true */
   otp: false,
-  version: '5.99.74'
+  version: '5.99.75'
 };
 
 const TYPES = {
@@ -869,10 +869,13 @@ function svRestore(o) {
     ap2(); setTimeout(ap2, 300);
   }
 }
+function objFrom(fd) { const o = {}; try { fd.forEach(function (v, k) { o[k] = v; }); } catch (e) { } return o; }
 function render() {
   const _yBefore = (typeof window !== 'undefined' ? window.scrollY : 0);
   const _hashBefore = location.hash;
-  { const gr = route(); if (!me() && !bannedSession() && gr.name !== 'auth' && gr.name !== 'recover') {
+  /* الزائر يشوف السوق والبوستات والبروفايلات من غير حساب؛ الدخول مطلوب بس للصفحات الشخصية والأكشنات */
+  { const gr = route(); const PRIV = { compose: 1, chats: 1, chat: 1, group: 1, notifications: 1, saved: 1, settings: 1, freqs: 1, blocked: 1, reported: 1, strikes: 1, admin: 1, review: 1 };
+    if (!me() && !bannedSession() && PRIV[gr.name] === 1) {
       try { if ((gr.name === 'post' || gr.name === 'u') && gr.arg) localStorage.setItem('souq_pending_route', '#/' + gr.name + '/' + gr.arg); } catch (e) { }
       if (location.hash !== '#/auth') { location.replace('#/auth'); return; } } }
   const bu = bannedSession();
@@ -1391,7 +1394,7 @@ function meterHtml(d, n) {
 function updateMeter() {
   const f = document.querySelector('form[data-form=post]'), box = document.getElementById('qmeter');
   if (!f || !box) return;
-  box.innerHTML = meterHtml(Object.fromEntries(new FormData(f).entries()), UI.composeMedia.length);
+  box.innerHTML = meterHtml(objFrom(new FormData(f)), UI.composeMedia.length);
 }
 function viewSearches() {
   const m = me();
@@ -4892,7 +4895,7 @@ document.addEventListener('submit', (e) => {
   const f = e.target, kind = f.dataset.form;
   if (!kind) return;
   e.preventDefault();
-  const d = Object.fromEntries(new FormData(f).entries());
+  const d = objFrom(new FormData(f));
   const m = me();
 
   if (kind === 'hl-new') {
@@ -5990,7 +5993,7 @@ document.addEventListener('submit', function (e) {
   if (kind !== 'rate-send' && kind !== 'rev-reply') return;
   e.preventDefault();
   const m = me(); if (!m) { toast('سجّل دخول الأول.'); return; }
-  const d = Object.fromEntries(new FormData(f).entries());
+  const d = objFrom(new FormData(f));
   if (kind === 'rate-send') {
     const stars = UI.rateStars || 0;
     if (!stars) { toast('اختار النجوم الأول'); return; }
